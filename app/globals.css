@@ -472,7 +472,8 @@ select {
   color: #51637b;
 }
 
-.high {
+.high,
+.lost {
   background: #fee2e2;
   color: #b91c1c;
   border-color: #fecaca;
@@ -490,7 +491,8 @@ select {
   border-color: #fde68a;
 }
 
-.completed {
+.completed,
+.won {
   background: #dcfce7;
   color: #166534;
   border-color: #86efac;
@@ -643,7 +645,7 @@ select {
 
 .chart-row {
   display: grid;
-  grid-template-columns: 110px 1fr 35px;
+  grid-template-columns: 135px 1fr 56px;
   align-items: center;
   gap: 12px;
   margin: 16px 0;
@@ -654,17 +656,13 @@ select {
   height: 10px;
   overflow: hidden;
   background: #eaf0f8;
-  border-radius: 10px;
+  border-radius: 0 4px 4px 0;
 }
 
 .bar div {
   height: 100%;
   background: #1877f2;
-  border-radius: 10px;
-}
-
-.bar.purple div {
-  background: #7957d8;
+  border-radius: 0 4px 4px 0;
 }
 
 .kpi-row {
@@ -855,7 +853,7 @@ footer {
   }
 
   .chart-row {
-    grid-template-columns: 90px 1fr 30px;
+    grid-template-columns: 120px 1fr 52px;
   }
 }
 
@@ -957,5 +955,232 @@ a.nav {
 @media (max-width: 600px) {
   .user b {
     display: none;
+  }
+}
+
+/* Deals board */
+.board {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(205px, 1fr));
+  gap: 10px;
+  padding: 0 21px 21px;
+  overflow-x: auto;
+}
+
+.board-column {
+  background: #f4f7fc;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  padding: 10px;
+  display: grid;
+  gap: 9px;
+  align-content: start;
+  min-height: 200px;
+}
+
+.board-column.target {
+  border-color: var(--blue);
+  background: #e8f1ff;
+}
+
+.board-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+
+.board-head h3 {
+  margin: 0;
+  font-size: 14px;
+}
+
+.board .sub {
+  font-size: 13px;
+  margin: 0;
+}
+
+.deal {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 11px;
+  display: grid;
+  gap: 3px;
+  font-size: 14px;
+  cursor: grab;
+  overflow-wrap: anywhere;
+}
+
+.deal strong {
+  font-size: 17px;
+}
+
+.deal .overdue {
+  font-size: 13px;
+}
+
+.deal .result-row {
+  margin-top: 5px;
+  flex-wrap: nowrap;
+}
+
+.deal select {
+  min-width: 0;
+}
+
+/* Column charts. The left and bottom margins hold the axis labels. */
+.columns {
+  position: relative;
+  height: 190px;
+  margin: 10px 0 30px 56px;
+  display: flex;
+}
+
+.tick {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--line);
+}
+
+.tick span {
+  position: absolute;
+  right: calc(100% + 8px);
+  transform: translateY(-50%);
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.column {
+  position: relative;
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  border-radius: 4px;
+}
+
+.column:focus-visible {
+  outline: 3px solid #9dc6ff;
+}
+
+.column-stack {
+  width: min(24px, 60%);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-radius: 4px 4px 0 0;
+  overflow: hidden;
+}
+
+.column-stack div {
+  flex-basis: 0;
+}
+
+.column:hover .column-stack,
+.column:focus-visible .column-stack {
+  filter: brightness(1.15);
+}
+
+.column-label {
+  position: absolute;
+  top: calc(100% + 6px);
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.tooltip {
+  display: none;
+  position: absolute;
+  bottom: 60%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  box-shadow: 0 6px 20px #18243b25;
+  padding: 9px 12px;
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.column:hover .tooltip,
+.column:focus-visible .tooltip {
+  display: block;
+}
+
+.tooltip b {
+  color: var(--navy);
+}
+
+.tooltip i {
+  display: inline-block;
+  width: 12px;
+  height: 3px;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+/* At the edges the tooltip opens inwards, so the panel does not cut it off. */
+.column:nth-last-child(-n + 2) .tooltip {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+
+.legend {
+  display: flex;
+  gap: 16px;
+  font-size: 13px;
+  color: #5a6d88;
+  margin-bottom: 16px;
+}
+
+.legend i {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  margin-right: 6px;
+}
+
+.chart-table summary {
+  font-size: 13px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.chart-table table {
+  min-width: 0;
+  margin-top: 8px;
+}
+
+.chart-table th,
+.chart-table td {
+  padding: 7px 10px;
+}
+
+/* Import */
+dialog.wide {
+  width: min(720px, calc(100% - 24px));
+}
+
+.lines {
+  white-space: pre-line;
+}
+
+@media (max-width: 600px) {
+  .board {
+    padding: 0 12px 12px;
+  }
+
+  .column-label {
+    font-size: 10px;
   }
 }

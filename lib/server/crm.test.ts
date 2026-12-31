@@ -1,6 +1,8 @@
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { analyse, create, list, remind, remove, reset, review, update, workspace, type Db } from "./crm";
+import { analyse, create, importRecords, list, remind, remove, reset, review, update, workspace, type Db } from "./crm";
+import { TABS } from "../crm/types";
+import { parseCsv, toCsv } from "../crm/csv";
 import { openLocal } from "./db";
 import { contacts, users } from "./schema";
 
@@ -75,6 +77,74 @@ describe("records", () => {
   });
 });
 
+it("keeps deals, with a whole number as their value", async () => {
+  const deal = { account: data.accounts[0].id, title: "Order", value: "12000", stage: "Lead", close: "2027-02-01" };
+  const created = await create(db, ME, "deals", deal);
+  expect(created).toEqual({ ...deal, id: expect.any(String), value: 12000 });
+  expect(await update(db, ME, "deals", created.id as string, { stage: "Won" })).toMatchObject({ stage: "Won", value: 12000 });
+  for (const value of ["", "12,000", "1.5", -1, 1e12, null, "1e3"]) {
+    await expect(create(db, ME, "deals", { ...deal, value })).rejects.toThrow("Value must be");
+  }
+});
+
+describe("importing", () => {
+  const rowsOf = (tab: (typeof TABS)[number], source = data) =>
+    parseCsv(
+      tab,
+      toCsv(
+        tab,
+        source[tab].map((record) => ({
+          ...record,
+          ...("date" in record && { date: (record.date as Date).toISOString() }),
+          ...("account" in record && { account: source.accounts.find(({ id }) => id === record.account)!.name }),
+        })),
+      ),
+    );
+
+  it("adds nothing when an export is imported again", async () => {
+    for (const tab of TABS) {
+      expect(await importRecords(db, ME, tab, { rows: rowsOf(tab) })).toEqual({ added: 0, skipped: data[tab].length });
+    }
+    expect(await workspace(db, ME)).toEqual(data);
+  });
+
+  it("restores an export, in the same order", async () => {
+    for (const tab of ["deals", "tasks", "activities"] as const) {
+      for (const { id } of data[tab]) await remove(db, ME, tab, id);
+      await importRecords(db, ME, tab, { rows: rowsOf(tab) });
+    }
+    const after = await workspace(db, ME);
+    for (const tab of ["deals", "tasks", "activities"] as const) expect(rowsOf(tab, after)).toEqual(rowsOf(tab));
+  });
+
+  it("fills in optional fields and finds accounts in any case", async () => {
+    const rows = [{ account: "maison ATLAS", title: "Call", due: "2027-02-01" }];
+    expect(await importRecords(db, ME, "tasks", { rows })).toEqual({ added: 1, skipped: 0 });
+    expect((await workspace(db, ME)).tasks[0]).toMatchObject({ account: data.accounts[0].id, status: "Open", priority: "Medium" });
+    const note = { account: "Maison Atlas", type: "Call", note: "Old", date: "2020-05-01" };
+    await importRecords(db, ME, "activities", { rows: [note] });
+    expect((await workspace(db, ME)).activities.at(-1)!.date.toISOString()).toBe("2020-05-01T12:00:00.000Z");
+  });
+
+  it("saves nothing if any row is wrong, and says which", async () => {
+    const good = { account: "Maison Atlas", name: "A", email: "a@example.test" };
+    await create(db, OTHER, "accounts", { name: "Only theirs", region: "x" });
+    const rows = [good, {}, { ...good, email: "no" }, { ...good, account: "Only theirs" }];
+    await expect(importRecords(db, ME, "contacts", { rows })).rejects.toThrow(
+      'Row 4: Enter a valid email\nRow 5: There is no account named "Only theirs"',
+    );
+    await expect(importRecords(db, ME, "contacts", { rows: Array(1001).fill(good) })).rejects.toThrow("at most 1000");
+    await expect(importRecords(db, ME, "contacts", { rows: [null] })).rejects.toThrow("JSON object");
+    expect(await workspace(db, ME)).toEqual(data);
+  });
+
+  it("refuses an account name that two accounts share", async () => {
+    await create(db, ME, "accounts", { name: "Maison Atlas", region: "Spain" });
+    const rows = [{ account: "Maison Atlas", name: "A", email: "a@example.test" }];
+    await expect(importRecords(db, ME, "contacts", { rows })).rejects.toThrow("More than one account");
+  });
+});
+
 describe("conversations", () => {
   const message = "Our delivery is delayed. Urgent update please!";
 
@@ -113,9 +183,9 @@ describe("users", () => {
   it("never share records", async () => {
     const theirs = await workspace(db, OTHER);
     const ids = (d: typeof data) => Object.values(d).flatMap((records) => records.map((record) => record.id));
-    expect(ids(theirs)).toHaveLength(24);
+    expect(ids(theirs)).toHaveLength(32);
     expect(ids(theirs).filter((id) => ids(data).includes(id))).toEqual([]);
-    for (const tab of ["accounts", "contacts", "activities", "tasks"] as const) {
+    for (const tab of TABS) {
       expect(await list(db, ME, tab)).toEqual(data[tab]);
     }
   });
@@ -128,7 +198,7 @@ describe("users", () => {
     const badAccount = "Select a valid account";
 
     await expect(update(db, ME, "accounts", account, { name: "Mine" })).rejects.toMatchObject(missing);
-    for (const tab of ["accounts", "contacts", "activities", "tasks"] as const) {
+    for (const tab of TABS) {
       await expect(remove(db, ME, tab, theirs[tab].at(-1)!.id)).rejects.toMatchObject(missing);
     }
     await expect(remove(db, ME, "conversations", conversation)).rejects.toMatchObject(missing);

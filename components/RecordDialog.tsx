@@ -4,13 +4,14 @@ import { useEffect, useRef, type FormEvent } from "react";
 import { AccountSelect, Field, Options } from "./ui";
 import { addDays, localToday } from "@/lib/crm/logic";
 import { saveCrm, useCrmState } from "@/lib/crm/store";
-import { MANUAL_ACTIVITY_TYPES, PRIORITIES, STATUSES, type CrmData, type Tab } from "@/lib/crm/types";
+import { MANUAL_ACTIVITY_TYPES, PRIORITIES, STAGES, STATUSES, type CrmData, type Tab } from "@/lib/crm/types";
 
 type Values = Record<string, string>;
 
 export const NOUNS: Record<Tab, string> = {
   accounts: "account",
   contacts: "contact",
+  deals: "deal",
   activities: "activity",
   tasks: "task",
 };
@@ -88,6 +89,28 @@ function Fields({ data, tab, values }: { data: CrmData; tab: Tab; values: Partia
         </Field>
         <Field label="Email">
           <input name="email" type="email" required maxLength={160} defaultValue={values.email} />
+        </Field>
+      </>
+    );
+  }
+
+  if (tab === "deals") {
+    return (
+      <>
+        {account}
+        <Field label="Deal name">
+          <input name="title" required maxLength={180} defaultValue={values.title} />
+        </Field>
+        <Field label="Value (EUR)">
+          <input name="value" type="number" required min={0} max={1_000_000_000} step={1} defaultValue={values.value} />
+        </Field>
+        <Field label="Stage">
+          <select name="stage" defaultValue={values.stage ?? "Lead"}>
+            <Options values={STAGES} />
+          </select>
+        </Field>
+        <Field label="Close date (expected or actual)">
+          <input name="close" type="date" required defaultValue={values.close ?? addDays(localToday(), 30)} />
         </Field>
       </>
     );

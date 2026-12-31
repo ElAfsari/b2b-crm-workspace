@@ -18,6 +18,7 @@ const GROUPS: { label: string; items: Item[] }[] = [
       { href: "/", label: "Overview", icon: "overview" },
       { href: "/accounts", label: "Accounts", icon: "accounts" },
       { href: "/contacts", label: "Contacts", icon: "contacts" },
+      { href: "/deals", label: "Deals", icon: "deals" },
       { href: "/activities", label: "Activities", icon: "activities" },
       { href: "/tasks", label: "Tasks", icon: "tasks" },
     ],

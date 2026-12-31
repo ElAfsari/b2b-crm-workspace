@@ -1,5 +1,5 @@
 import { isValidDate } from "../crm/logic";
-import { ACTIVITY_TYPES, PRIORITIES, STATUSES, type Tab } from "../crm/types";
+import { ACTIVITY_TYPES, PRIORITIES, STAGES, STATUSES, type Tab } from "../crm/types";
 
 /** A problem the caller can fix. Its message is returned to them. */
 export class CrmError extends Error {
@@ -12,7 +12,8 @@ export class CrmError extends Error {
 }
 
 export type Body = Record<string, unknown>;
-type Check = (value: unknown) => string;
+type Check<T = string> = (value: unknown) => T;
+type Values = Record<string, string | number>;
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 export const isId = (value: unknown): value is string => typeof value === "string" && UUID.test(value);
@@ -44,6 +45,17 @@ const day: Check = (value) => {
   return value;
 };
 
+const MAX_VALUE = 1_000_000_000;
+
+/** Takes a number, or the digits a form or CSV file holds. */
+const money: Check<number> = (value) => {
+  const amount = typeof value === "string" && /^\d+(\.0+)?$/.test(value.trim()) ? Number(value) : value;
+  if (!Number.isInteger(amount) || (amount as number) < 0 || (amount as number) > MAX_VALUE) {
+    throw new CrmError("Value must be a whole number of euros, written without separators");
+  }
+  return amount as number;
+};
+
 export const account: Check = (value) => {
   if (!isId(value)) throw new CrmError("Select a valid account");
   return value;
@@ -54,9 +66,16 @@ export const draft = text("Draft", 1800);
 export const purpose = text("Purpose", 1200);
 export const note = text("Notes", 5000);
 
-const FIELDS: Record<Tab, Record<string, Check>> = {
+const FIELDS: Record<Tab, Record<string, Check<string | number>>> = {
   accounts: { name: text("Company name", 120), region: text("Region", 80) },
   contacts: { account, name: text("Contact name", 120), email },
+  deals: {
+    account,
+    title: text("Deal name", 180),
+    value: money,
+    stage: oneOf("Stage", STAGES),
+    close: day,
+  },
   activities: { account, type: oneOf("Type", ACTIVITY_TYPES), note: text("Notes", 1200) },
   tasks: {
     account,
@@ -68,15 +87,23 @@ const FIELDS: Record<Tab, Record<string, Check>> = {
 };
 
 /** The fields of a new record. All are required; anything else in the body is ignored. */
-export function newRecord(tab: Tab, body: Body): Record<string, string> {
+export function newRecord(tab: Tab, body: Body): Values {
   return Object.fromEntries(Object.entries(FIELDS[tab]).map(([key, check]) => [key, check(body[key])]));
 }
 
 /** Only the fields the caller sent. */
-export function recordChanges(tab: Tab, body: Body): Record<string, string> {
+export function recordChanges(tab: Tab, body: Body): Values {
   const changes = Object.entries(FIELDS[tab]).filter(([key]) => key in body);
   if (!changes.length) throw new CrmError("Nothing to change");
   return Object.fromEntries(changes.map(([key, check]) => [key, check(body[key])]));
+}
+
+/** When an imported activity took place: a calendar date or a full timestamp. */
+export function pastMoment(value: unknown): Date {
+  const text = typeof value === "string" ? value.trim() : "";
+  const date = new Date(isValidDate(text) ? `${text}T12:00:00Z` : text);
+  if (!isValidDate(text.slice(0, 10)) || Number.isNaN(date.getTime())) throw new CrmError("Enter a valid date as YYYY-MM-DD");
+  return date;
 }
 
 /** The caller's own calendar date, so "due today" follows their time zone. UTC if not sent. */

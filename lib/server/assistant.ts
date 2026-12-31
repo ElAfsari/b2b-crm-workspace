@@ -5,7 +5,7 @@ import { emailTemplate, summarize, tasksFromNote } from "../crm/suggest";
 import { PRIORITIES, type AccountSummary, type Analysis, type Answer, type EmailDraft, type Suggestion } from "../crm/types";
 import { askClaude, isNotConnected } from "./claude";
 import type { Db } from "./crm";
-import { accounts, activities, aiUsage, contacts, conversations, tasks } from "./schema";
+import { accounts, activities, aiUsage, contacts, conversations, deals, tasks } from "./schema";
 import {
   account as checkAccount,
   callerToday,
@@ -40,14 +40,15 @@ async function loadAccount(db: Db, userId: string, id: string) {
     .where(and(eq(accounts.id, id), eq(accounts.userId, userId)));
   if (!account) throw new CrmError("Select a valid account");
 
-  const own = <T extends typeof contacts | typeof activities | typeof tasks | typeof conversations>(table: T) =>
+  const own = <T extends typeof contacts | typeof activities | typeof deals | typeof tasks | typeof conversations>(table: T) =>
     and(eq(table.account, id), eq(table.userId, userId));
-  const [people, recent, work, messages] = await Promise.all([
+  const [people, recent, work, messages, sales] = await Promise.all([
     db.select().from(contacts).where(own(contacts)).orderBy(desc(contacts.createdAt)).limit(20),
     db.select().from(activities).where(own(activities)).orderBy(desc(activities.date)).limit(20),
     // Unfinished tasks first.
     db.select().from(tasks).where(own(tasks)).orderBy(sql`${tasks.status} = 'Completed'`, desc(tasks.due)).limit(40),
     db.select().from(conversations).where(own(conversations)).orderBy(desc(conversations.created)).limit(10),
+    db.select().from(deals).where(own(deals)).orderBy(desc(deals.close)).limit(20),
   ]);
   return {
     account,
@@ -55,6 +56,7 @@ async function loadAccount(db: Db, userId: string, id: string) {
     activities: recent.map((activity) => ({ ...activity, date: activity.date.toISOString() })),
     tasks: work,
     conversations: messages,
+    deals: sales,
   };
 }
 
@@ -69,6 +71,7 @@ function toPrompt(records: Records, today: string, input: object = {}) {
     contacts: records.contacts.map(({ name }) => name),
     recentActivities: records.activities.map(({ type, note, date }) => ({ date: date.slice(0, 10), type, note })),
     tasks: records.tasks.map(({ title, due, status, priority }) => ({ title, due, status, priority })),
+    deals: records.deals.map(({ title, value, stage, close }) => ({ title, valueInEuros: value, stage, closeDate: close })),
     recentMessages: records.conversations.map(({ message, topic, status, created }) => ({
       date: created.toISOString().slice(0, 10),
       topic,
@@ -143,7 +146,7 @@ export async function analyseMessage(
       task: `Sort the customer's "newMessage" and draft a reply.
 - priority: High when the customer is blocked, or needs an answer today; Low for routine questions.
 - escalation: true when a person must decide or verify something first, such as money, refunds, complaints, legal matters or access.
-- draft: the reply, in the language of the message, without a subject line.
+- draft: the reply, without internal matters such as deal stages or values, in the language of the message, without a subject line.
 - reason: one short sentence in English on the priority and the escalation.`,
       prompt: toPrompt(records, today, { newMessage: message }),
       schema: z.object({
@@ -167,7 +170,7 @@ export async function accountSummary(db: Db, userId: string, body: Body): Promis
     userId,
     {
       task: `Summarize where this account stands and suggest what to do next.
-- summary: two to four sentences: the relationship now, what is open or overdue, and any risk.
+- summary: two to four sentences: the relationship now, what is open or overdue, any deals in progress and any risk.
 - nextSteps: up to three, the most useful first. Leave out anything an unfinished task already covers. An empty list is fine.`,
       prompt: toPrompt(records, today),
       schema: z.object({ summary: z.string().min(1), nextSteps: z.array(suggestion) }),
@@ -190,7 +193,7 @@ export async function emailDraft(db: Db, userId: string, body: Body): Promise<An
     {
       task: `Draft an email to the customer that achieves the salesperson's "purpose".
 - The purpose is the salesperson's own request, so follow it, including any wish for language or tone. Otherwise write in the language of the purpose.
-- Address "recipient" by name if given. Never mention internal matters such as task lists, priorities or this CRM.
+- Address "recipient" by name if given. Never mention internal matters such as task lists, priorities, deal stages or values, or this CRM.
 - body: plain text that ends with a closing line and no sender name.`,
       prompt: toPrompt(records, today, { purpose, recipient: contact?.name ?? null }),
       schema: z.object({ subject: z.string().min(1).max(200), body: z.string().min(1) }),

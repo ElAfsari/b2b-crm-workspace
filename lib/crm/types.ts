@@ -4,15 +4,27 @@ export const PRIORITIES = ["Low", "Medium", "High"] as const;
 export const MANUAL_ACTIVITY_TYPES = ["Call", "Email", "Meeting"] as const;
 export const ACTIVITY_TYPES = [...MANUAL_ACTIVITY_TYPES, "Agent", "Follow-up"] as const;
 export const CONVERSATION_STATUSES = ["Needs review", "Draft ready", "Reviewed"] as const;
-export const TABS = ["accounts", "contacts", "activities", "tasks"] as const;
+export const STAGES = ["Lead", "Qualified", "Proposal", "Negotiation", "Won", "Lost"] as const;
+export const TABS = ["accounts", "contacts", "deals", "activities", "tasks"] as const;
 
 export type Status = (typeof STATUSES)[number];
 export type Priority = (typeof PRIORITIES)[number];
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];
+export type Stage = (typeof STAGES)[number];
 export type Tab = (typeof TABS)[number];
 
 export type Account = { id: string; name: string; region: string };
 export type Contact = { id: string; account: string; name: string; email: string };
+export type Deal = {
+  id: string;
+  account: string;
+  title: string;
+  /** Whole euros. */
+  value: number;
+  stage: Stage;
+  /** Calendar date it closed or is expected to, YYYY-MM-DD. */
+  close: string;
+};
 export type Activity = {
   id: string;
   account: string;
@@ -63,6 +75,7 @@ export type Conversation = Analysis & {
 export type CrmData = {
   accounts: Account[];
   contacts: Contact[];
+  deals: Deal[];
   activities: Activity[];
   tasks: Task[];
   conversations: Conversation[];
