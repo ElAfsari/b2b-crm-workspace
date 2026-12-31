@@ -9,5 +9,5 @@ import { getUser } from "@/lib/server/auth";
 export default async function WorkspaceLayout({ children }: { children: ReactNode }) {
   const user = await getUser(await headers());
   if (!user) redirect("/login");
-  return <Shell userName={user.name}>{children}</Shell>;
+  return <Shell userName={user.name} demo={user.isAnonymous ?? false}>{children}</Shell>;
 }

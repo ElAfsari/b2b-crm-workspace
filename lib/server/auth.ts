@@ -1,6 +1,9 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { reset } from "./crm";
+import { anonymous } from "better-auth/plugins";
+import { and, eq, lt } from "drizzle-orm";
+import { DEMO_DAYS } from "../demo";
+import { reset, type Db } from "./crm";
 import { getDb } from "./db";
 import { logins, rateLimits, sessions, users, verifications } from "./schema";
 
@@ -11,6 +14,11 @@ export function addresses(env: Record<string, string | undefined> = process.env)
   const own = [...live, ...https(env.VERCEL_BRANCH_URL), ...https(env.VERCEL_URL)];
   return { baseURL: env.BETTER_AUTH_URL || own[0], trustedOrigins: own };
 }
+
+const removeOldDemos = (db: Db) =>
+  db
+    .delete(users)
+    .where(and(eq(users.isAnonymous, true), lt(users.createdAt, new Date(Date.now() - DEMO_DAYS * 86_400_000))));
 
 async function createAuth() {
   const secret = process.env.BETTER_AUTH_SECRET;
@@ -31,10 +39,24 @@ async function createAuth() {
     }),
     emailAndPassword: { enabled: true },
     // Counted in the database because a deployment can run as many processes.
-    rateLimit: { storage: "database" },
+    rateLimit: {
+      storage: "database",
+      // Per address. Each demo visit adds a user with a set of records.
+      customRules: { "/sign-in/anonymous": { window: 60 * 60, max: 20 } },
+    },
+    // Opens the demo without an account.
+    plugins: [anonymous({ generateName: () => "Demo visitor" })],
     databaseHooks: {
       // New users start with their own copy of the demo records.
-      user: { create: { after: (user) => reset(db, user.id) } },
+      user: {
+        create: {
+          after: async (user) => {
+            await reset(db, user.id);
+            if (!user.isAnonymous) return;
+            await removeOldDemos(db).catch((error) => console.error("Could not remove old demo users:", error));
+          },
+        },
+      },
     },
   });
 }

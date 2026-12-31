@@ -39,6 +39,8 @@ export const users = pgTable("users", {
   email: text("email").notNull().unique(),
   emailVerified: boolean("email_verified").notNull().default(false),
   image: text("image"),
+  /** A demo visitor, who has no email or password. */
+  isAnonymous: boolean("is_anonymous").notNull().default(false),
   createdAt: createdAt(),
   updatedAt: moment("updated_at").notNull().defaultNow(),
 }).enableRLS();
