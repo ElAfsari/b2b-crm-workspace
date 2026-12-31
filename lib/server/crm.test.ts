@@ -1,8 +1,11 @@
 import { eq } from "drizzle-orm";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { analyse, create, list, remind, remove, reset, review, update, workspace, type Db } from "./crm";
 import { openLocal } from "./db";
 import { contacts, users } from "./schema";
+
+// Tests must never reach the real, paid API. Without Claude, the rules answer.
+vi.mock("./claude", () => ({ askClaude: () => Promise.reject(), isNotConnected: () => true }));
 
 let db: Db;
 let data: Awaited<ReturnType<typeof workspace>>;

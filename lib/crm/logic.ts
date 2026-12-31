@@ -1,4 +1,4 @@
-import type { CrmData, PriorityFilter, StatusFilter, Tab, Task } from "./types";
+import type { CrmData, Priority, PriorityFilter, StatusFilter, Tab, Task } from "./types";
 
 /** Today's date in the user's own time zone, as YYYY-MM-DD. */
 export function localToday(now = new Date()): string {
@@ -13,6 +13,9 @@ export function addDays(date: string, days: number): string {
   result.setUTCDate(result.getUTCDate() + days);
   return result.toISOString().slice(0, 10);
 }
+
+/** How soon a request of each priority should be followed up. */
+export const DAYS_TO_REPLY: Record<Priority, number> = { High: 0, Medium: 1, Low: 3 };
 
 /** Shows a calendar date or timestamp as, for example, "8 Jan 2027". */
 export function formatDate(value: string): string {

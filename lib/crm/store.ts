@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { notify } from "@/lib/toast";
-import type { CrmData } from "./types";
+import type { Answer, CrmData } from "./types";
 
 // The browser's copy of the CRM. Changes go to the API, then the copy is
 // loaded again, so the screen always shows what the database holds.
@@ -71,6 +71,16 @@ export async function saveCrm<T>(
   } finally {
     pending--;
     set({ saving: pending > 0 });
+  }
+}
+
+/** Asks the assistant. Nothing is saved. Returns null, after telling the user, if it failed. */
+export async function askAssistant<T>(tool: "summary" | "email" | "tasks", body: object): Promise<Answer<T> | null> {
+  try {
+    return await request<Answer<T>>("POST", `assistant/${tool}`, body);
+  } catch (error) {
+    notify((error as Error).message, true);
+    return null;
   }
 }
 

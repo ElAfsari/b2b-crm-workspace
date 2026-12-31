@@ -42,12 +42,14 @@ const GENERAL = {
     "Thank you for your message. We will review your request and get back to you with the relevant information.",
 };
 
+export const TOPIC_NAMES = [...TOPICS.map(({ topic }) => topic), GENERAL.topic];
+
 const HIGH = /\b(urgent|asap\b|immediate|critical|blocked|unacceptable|emergency|today\b|critique|immédiat|bloqué)/;
 const MEDIUM = /\b(delay|issue|problem|refund|error|late\b|retard|problème|erreur|rembours)/;
 const ALWAYS_REVIEWED = ["Returns & refunds", "Billing", "Technical support"];
 
-/** Rules-based analysis: the demo engine, and later the fallback for the AI one. */
-export function classify(message: string): Analysis {
+/** Rules-based analysis, for when Claude is not available. */
+export function classify(message: string): Omit<Analysis, "engine"> {
   const text = message.toLowerCase();
   const { topic, draft } = TOPICS.find(({ pattern }) => pattern.test(text)) ?? GENERAL;
   const high = HIGH.test(text);
@@ -65,6 +67,5 @@ export function classify(message: string): Analysis {
         : medium
           ? "Issue keywords detected."
           : "Standard enquiry; no urgent signal detected.",
-    engine: "Rules",
   };
 }

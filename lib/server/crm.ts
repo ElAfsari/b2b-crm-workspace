@@ -1,9 +1,9 @@
 import { and, desc, eq, getTableColumns, isNull, lte, ne, or } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT, PgTable } from "drizzle-orm/pg-core";
-import { classify } from "../crm/classify";
-import { addDays } from "../crm/logic";
+import { addDays, DAYS_TO_REPLY } from "../crm/logic";
 import { createSeed } from "../crm/seed";
-import type { Priority, Tab } from "../crm/types";
+import type { Tab } from "../crm/types";
+import { analyseMessage } from "./assistant";
 import * as schema from "./schema";
 import { accounts, activities, contacts, conversations, tasks } from "./schema";
 import {
@@ -129,14 +129,13 @@ export async function remove(db: Db, userId: string, collection: keyof typeof TA
   if (!deleted.length) throw notFound();
 }
 
-const DAYS_TO_REPLY: Record<Priority, number> = { High: 0, Medium: 1, Low: 3 };
-
 /** Analyses a message and logs it as a conversation, a follow-up task and an activity. */
 export async function analyse(db: Db, userId: string, body: Body) {
   const account = checkAccount(body.account);
   const message = checkMessage(body.message);
   const today = callerToday(body);
-  const analysis = classify(message);
+  // Before the transaction, which should not stay open while Claude answers.
+  const analysis = await analyseMessage(db, userId, account, message, today);
   const { topic, priority, escalation } = analysis;
 
   const work = db.transaction(async (tx) => {

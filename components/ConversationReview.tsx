@@ -29,7 +29,7 @@ export function ConversationReview({ data, conversation }: { data: CrmData; conv
           <Pill value={conversation.priority} />
           <Pill value={conversation.status} />
         </div>
-        <p>
+        <p dir="auto">
           <b>Message:</b> {conversation.message}
         </p>
         <p>
@@ -47,7 +47,7 @@ export function ConversationReview({ data, conversation }: { data: CrmData; conv
       </div>
       <form key={conversation.id} className="form-grid" onSubmit={submit}>
         <Field label="Response draft">
-          <textarea name="draft" required maxLength={1800} defaultValue={conversation.draft} />
+          <textarea name="draft" dir="auto" required maxLength={1800} defaultValue={conversation.draft} />
         </Field>
         <div className="result-row">
           <button type="submit" className="btn" disabled={saving}>

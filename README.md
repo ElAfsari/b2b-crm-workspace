@@ -21,6 +21,20 @@ Then open http://localhost:3000. With no configuration, development uses a local
 2. Copy `.env.example` to `.env.local` and set `DATABASE_URL`.
 3. Run `npm run db:migrate` and start the app.
 
+## Connect Claude
+
+The assistant works without Claude, using simple keyword rules and templates. To connect it, sign in or set a key, then restart the app:
+
+```bash
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+```
+
+A deployment needs `ANTHROPIC_API_KEY`. Every answer names its engine, so you can see whether Claude or the rules wrote it. If Claude is unavailable, the rules answer.
+
+- **Cost:** Anthropic bills each question. A user can ask 50 a day (`DAILY_LIMIT` in `lib/server/assistant.ts`), after which the rules answer. Anyone can create an account, so also set a spend limit in the Claude Console.
+- **Data:** a question sends the chosen account's name, region, contact names, recent activities, tasks and messages to Anthropic, but not the contacts' email address field. The model, Claude Opus 5.6, requires 30-day data retention.
+- **Control:** summaries, emails and suggested tasks are only shown. A task is saved when you add it, and nothing is sent to customers.
+
 ## Users
 
 People sign in with an email and password (Better Auth). Every record belongs to one user: the API only reads and writes rows of the signed-in user, and the database refuses links between records of different users.
@@ -40,7 +54,11 @@ A production deployment also needs `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL`; s
 ## Features
 
 - Accounts, contacts, activities and tasks, with search, filters and overdue flags
-- Assistant that sorts a customer message by topic and priority, drafts a reply and creates a follow-up task. It uses keyword rules for now; no AI model is connected
+- AI assistant (Claude, with keyword rules as the fallback):
+  - sorts a customer message by topic and priority, drafts a reply and creates a follow-up task
+  - summarizes an account and suggests next steps
+  - drafts emails
+  - finds tasks in meeting notes
 - Conversation review, follow-up reminders and analytics
 
 ## API
@@ -54,10 +72,13 @@ Requests and responses are JSON. All endpoints below need a signed-in session an
 | `/api/{accounts,contacts,activities,tasks}/:id` | PATCH, DELETE | Change the fields sent, delete |
 | `/api/conversations` | GET, POST | List; analyze a message (`account`, `message`) |
 | `/api/conversations/:id` | PATCH, DELETE | Save the reviewed `draft`, delete |
+| `/api/assistant/summary` | POST | Summary and next steps for an `account` |
+| `/api/assistant/email` | POST | Email draft (`account`, `purpose`, optional `contact` id) |
+| `/api/assistant/tasks` | POST | Tasks found in a `note` about an `account` |
 | `/api/reminders` | POST | Log reminders for due tasks |
 | `/api/reset` | POST | Replace all of the user's records with the demo data |
 
-`/api/conversations` and `/api/reminders` accept an optional `today` (YYYY-MM-DD) so that due dates follow the caller's time zone.
+`/api/conversations`, `/api/assistant/*` and `/api/reminders` accept an optional `today` (YYYY-MM-DD) so that due dates follow the caller's time zone.
 
 ## Layout
 

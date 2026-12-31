@@ -618,6 +618,22 @@ select {
   font-size: 13px;
 }
 
+.suggestion {
+  justify-content: space-between;
+  align-items: start;
+}
+
+.suggestion .btn {
+  flex-shrink: 0;
+}
+
+.tools {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
 .empty {
   padding: 30px;
   text-align: center;

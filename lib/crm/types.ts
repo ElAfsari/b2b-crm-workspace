@@ -45,6 +45,13 @@ export type Analysis = {
   engine: string;
 };
 
+/** A task the assistant proposes. It is saved only when the user adds it. */
+export type Suggestion = Pick<Task, "title" | "due" | "priority"> & { reason: string };
+export type AccountSummary = { summary: string; nextSteps: Suggestion[] };
+export type EmailDraft = { subject: string; body: string };
+/** An assistant answer, with what produced it: a Claude model or the rules. */
+export type Answer<T> = T & { engine: string };
+
 export type Conversation = Analysis & {
   id: string;
   account: string;

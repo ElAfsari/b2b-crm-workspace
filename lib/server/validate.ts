@@ -51,6 +51,8 @@ export const account: Check = (value) => {
 
 export const message = text("Message", 2500);
 export const draft = text("Draft", 1800);
+export const purpose = text("Purpose", 1200);
+export const note = text("Notes", 5000);
 
 const FIELDS: Record<Tab, Record<string, Check>> = {
   accounts: { name: text("Company name", 120), region: text("Region", 80) },

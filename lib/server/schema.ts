@@ -8,6 +8,7 @@ import {
   integer,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -102,6 +103,17 @@ export const rateLimits = pgTable("rate_limits", {
   count: integer("count").notNull(),
   lastRequest: bigint("last_request", { mode: "number" }).notNull(),
 }).enableRLS();
+
+/** Questions sent to Claude per user and day, to limit what one user can cost. */
+export const aiUsage = pgTable(
+  "ai_usage",
+  {
+    userId: userId(),
+    day: date("day", { mode: "string" }).notNull(),
+    count: integer("count").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.day] })],
+).enableRLS();
 
 // CRM tables. Every row belongs to one user.
 
