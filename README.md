@@ -1,2 +1,91 @@
 # B2B-CRM-workspace
-AI-assisted B2B CRM prototype designed to simplify customer relationship management and business workflows.
+
+B2B CRM prototype designed to simplify customer relationship management and business workflows. All records are synthetic.
+
+Built with Next.js, React and TypeScript. Data is stored in Postgres and served by a JSON API.
+
+## Run it
+
+Requires Node.js 22 or newer.
+
+```bash
+npm install
+npm run dev
+```
+
+Then open http://localhost:3000. With no configuration, development uses a local Postgres stored in `.data/`; delete that folder to start over. Create an account on the first screen; each new user starts with their own demo records.
+
+## Use Supabase
+
+1. Create a project at supabase.com and copy its **Transaction pooler** connection string (Connect button).
+2. Copy `.env.example` to `.env.local` and set `DATABASE_URL`.
+3. Run `npm run db:migrate` and start the app.
+
+## Connect Claude
+
+The assistant works without Claude, using simple keyword rules and templates. To connect it, sign in or set a key, then restart the app:
+
+```bash
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+```
+
+A deployment needs `ANTHROPIC_API_KEY`. Every answer names its engine, so you can see whether Claude or the rules wrote it. If Claude is unavailable, the rules answer.
+
+- **Cost:** Anthropic bills each question. A user can ask 50 a day (`DAILY_LIMIT` in `lib/server/assistant.ts`), after which the rules answer. Anyone can create an account, so also set a spend limit in the Claude Console.
+- **Data:** a question sends the chosen account's name, region, contact names, recent activities, tasks and messages to Anthropic, but not the contacts' email address field. The model, Claude Opus 5.6, requires 30-day data retention.
+- **Control:** summaries, emails and suggested tasks are only shown. A task is saved when you add it, and nothing is sent to customers.
+
+## Users
+
+People sign in with an email and password (Better Auth). Every record belongs to one user: the API only reads and writes rows of the signed-in user, and the database refuses links between records of different users.
+
+A production deployment also needs `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL`; see `.env.example`. Anyone can create an account. Emails are not verified and there is no password reset yet, because both need an email service.
+
+## Other commands
+
+| Command | What it does |
+| --- | --- |
+| `npm test` | Unit tests |
+| `npm run typecheck` | TypeScript check |
+| `npm run build` | Production build. Running it needs `DATABASE_URL` |
+| `npm run db:generate` | Create a migration after changing `lib/server/schema.ts` |
+| `npm run db:migrate` | Apply migrations to `DATABASE_URL` |
+
+## Features
+
+- Accounts, contacts, activities and tasks, with search, filters and overdue flags
+- AI assistant (Claude, with keyword rules as the fallback):
+  - sorts a customer message by topic and priority, drafts a reply and creates a follow-up task
+  - summarizes an account and suggests next steps
+  - drafts emails
+  - finds tasks in meeting notes
+- Conversation review, follow-up reminders and analytics
+
+## API
+
+Requests and responses are JSON. All endpoints below need a signed-in session and return 401 without one; sign-in itself is under `/api/auth`. Errors look like `{ "error": "Company name is required" }`.
+
+| Endpoint | Methods | Purpose |
+| --- | --- | --- |
+| `/api/workspace` | GET | Everything in one response |
+| `/api/{accounts,contacts,activities,tasks}` | GET, POST | List, add |
+| `/api/{accounts,contacts,activities,tasks}/:id` | PATCH, DELETE | Change the fields sent, delete |
+| `/api/conversations` | GET, POST | List; analyze a message (`account`, `message`) |
+| `/api/conversations/:id` | PATCH, DELETE | Save the reviewed `draft`, delete |
+| `/api/assistant/summary` | POST | Summary and next steps for an `account` |
+| `/api/assistant/email` | POST | Email draft (`account`, `purpose`, optional `contact` id) |
+| `/api/assistant/tasks` | POST | Tasks found in a `note` about an `account` |
+| `/api/reminders` | POST | Log reminders for due tasks |
+| `/api/reset` | POST | Replace all of the user's records with the demo data |
+
+`/api/conversations`, `/api/assistant/*` and `/api/reminders` accept an optional `today` (YYYY-MM-DD) so that due dates follow the caller's time zone.
+
+## Layout
+
+- `app/`: one folder per page, plus the shared layout and styles
+- `components/`: the interface
+- `app/api/`: the API routes
+- `lib/crm/`: types, demo data and rules shared by browser and server, and the browser's data store
+- `lib/server/`: database schema, validation and queries
+- `drizzle/`: database migrations
+- `index.html`: the earlier static version (V3.2), still served by GitHub Pages
