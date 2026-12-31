@@ -1,4 +1,4 @@
-# b2b-crm-workspace
+# B2B-CRM-workspace
 
 B2B CRM prototype designed to simplify customer relationship management and business workflows. All records are synthetic.
 
