@@ -4,11 +4,20 @@ import { reset } from "./crm";
 import { getDb } from "./db";
 import { logins, rateLimits, sessions, users, verifications } from "./schema";
 
+/** Where the app runs: BETTER_AUTH_URL, or on Vercel the addresses it reports. */
+export function addresses(env: Record<string, string | undefined> = process.env) {
+  const https = (host?: string) => (host ? [`https://${host}`] : []);
+  const live = env.VERCEL_ENV === "production" ? https(env.VERCEL_PROJECT_PRODUCTION_URL) : [];
+  const own = [...live, ...https(env.VERCEL_BRANCH_URL), ...https(env.VERCEL_URL)];
+  return { baseURL: env.BETTER_AUTH_URL || own[0], trustedOrigins: own };
+}
+
 async function createAuth() {
   const secret = process.env.BETTER_AUTH_SECRET;
   if (!secret && process.env.NODE_ENV === "production") throw new Error("BETTER_AUTH_SECRET is not set");
   const db = await getDb();
   return betterAuth({
+    ...addresses(),
     secret: secret ?? "development-only-secret-never-used-in-production",
     database: drizzleAdapter(db, {
       provider: "pg",

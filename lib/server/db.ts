@@ -22,12 +22,9 @@ async function connect(): Promise<Db> {
 }
 
 async function connectPostgres(url: string): Promise<Db> {
-  const { default: postgres } = await import("postgres");
+  const { openPostgres } = await import("./postgres");
   const { drizzle } = await import("drizzle-orm/postgres-js");
-  const local = ["localhost", "127.0.0.1"].includes(new URL(url).hostname);
-  // Supabase's transaction pooler does not support prepared statements. Stay on
-  // postgres 3: with them off, version 4.4 fails on enum columns.
-  return drizzle(postgres(url, { prepare: false, ssl: local ? false : "require" }), { schema });
+  return drizzle(openPostgres(url), { schema });
 }
 
 /** A Postgres that runs inside this process: in a folder, or in memory for tests. */
