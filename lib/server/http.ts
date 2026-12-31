@@ -1,5 +1,6 @@
 import { TABS, type Tab } from "../crm/types";
 import type { Db } from "./crm";
+import { getUser } from "./auth";
 import { getDb } from "./db";
 import { CrmError, type Body } from "./validate";
 
@@ -14,11 +15,17 @@ function checkOrigin(request: Request) {
   }
 }
 
-/** Runs a handler against the database and turns its result or error into JSON. */
-export async function respond(request: Request, run: (db: Db) => Promise<unknown>, status = 200): Promise<Response> {
+/** Runs a handler for the signed-in user and turns its result or error into JSON. */
+export async function respond(
+  request: Request,
+  run: (db: Db, userId: string) => Promise<unknown>,
+  status = 200,
+): Promise<Response> {
   try {
     checkOrigin(request);
-    const result = await run(await getDb());
+    const user = await getUser(request.headers);
+    if (!user) throw new CrmError("Sign in to continue", 401);
+    const result = await run(await getDb(), user.id);
     if (result === undefined) return new Response(null, { status: 204, headers: HEADERS });
     return Response.json(result, { status, headers: HEADERS });
   } catch (error) {

@@ -5,8 +5,9 @@ import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { Icon, type IconName } from "./Icon";
 import { Panel } from "./ui";
+import { authClient } from "@/lib/auth-client";
 import { loadCrm, saveCrm, useCrmState } from "@/lib/crm/store";
-import { useToast } from "@/lib/toast";
+import { notify, useToast } from "@/lib/toast";
 
 type Item = { href: string; label: string; icon: IconName };
 
@@ -32,7 +33,7 @@ const GROUPS: { label: string; items: Item[] }[] = [
   },
 ];
 
-export function Shell({ children }: { children: ReactNode }) {
+export function Shell({ userName, children }: { userName: string; children: ReactNode }) {
   const path = usePathname();
   const router = useRouter();
   const { data, error, saving } = useCrmState();
@@ -43,6 +44,13 @@ export function Shell({ children }: { children: ReactNode }) {
   async function reset() {
     if (!confirm("Reset all records to the original synthetic demo data?")) return;
     if (await saveCrm("POST", "reset", undefined, "Demo data reset")) router.push("/");
+  }
+
+  async function signOut() {
+    const { error: failed } = await authClient.signOut().catch(() => ({ error: true }));
+    if (failed) return notify("Could not sign out. Please try again.", true);
+    // A full page load, so this user's data does not stay in memory.
+    window.location.assign("/login");
   }
 
   return (
@@ -90,6 +98,12 @@ export function Shell({ children }: { children: ReactNode }) {
           <div className={error ? "sync offline" : "sync"}>
             <i />
             <span>{error ? "Not connected" : saving ? "Saving…" : data ? "Saved to database" : "Connecting…"}</span>
+          </div>
+          <div className="user">
+            <b>{userName}</b>
+            <button className="btn outline sm" onClick={signOut}>
+              Sign out
+            </button>
           </div>
         </div>
         {data ? (

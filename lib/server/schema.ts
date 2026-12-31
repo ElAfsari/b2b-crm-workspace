@@ -1,5 +1,19 @@
 import { sql } from "drizzle-orm";
-import { boolean, date, index, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  bigint,
+  boolean,
+  date,
+  foreignKey,
+  index,
+  integer,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+  type AnyPgColumn,
+} from "drizzle-orm/pg-core";
 import { ACTIVITY_TYPES, CONVERSATION_STATUSES, PRIORITIES, STATUSES } from "../crm/types";
 
 // Row Level Security is on with no policies, so Supabase's public Data API
@@ -12,46 +26,146 @@ export const conversationStatus = pgEnum("conversation_status", CONVERSATION_STA
 
 const id = () => uuid("id").primaryKey().default(sql`gen_random_uuid()`);
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
-const accountId = () =>
-  uuid("account_id")
-    .notNull()
-    .references(() => accounts.id, { onDelete: "restrict" });
+const moment = (name: string) => timestamp(name, { withTimezone: true });
 
-export const accounts = pgTable("accounts", {
-  id: id(),
+// Sign-in tables. Better Auth reads and writes these; their property names are
+// the field names it expects.
+
+export const users = pgTable("users", {
+  id: text("id").primaryKey(),
   name: text("name").notNull(),
-  region: text("region").notNull(),
+  email: text("email").notNull().unique(),
+  emailVerified: boolean("email_verified").notNull().default(false),
+  image: text("image"),
   createdAt: createdAt(),
+  updatedAt: moment("updated_at").notNull().defaultNow(),
 }).enableRLS();
+
+/** The user a row belongs to. Deleting the user deletes the row. */
+const userId = () =>
+  text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" });
+
+export const sessions = pgTable(
+  "sessions",
+  {
+    id: text("id").primaryKey(),
+    userId: userId(),
+    token: text("token").notNull().unique(),
+    expiresAt: moment("expires_at").notNull(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    createdAt: createdAt(),
+    updatedAt: moment("updated_at").notNull().defaultNow(),
+  },
+  (table) => [index("sessions_user_idx").on(table.userId)],
+).enableRLS();
+
+/** How a user signs in: here, a password hash. */
+export const logins = pgTable(
+  "logins",
+  {
+    id: text("id").primaryKey(),
+    userId: userId(),
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: moment("access_token_expires_at"),
+    refreshTokenExpiresAt: moment("refresh_token_expires_at"),
+    scope: text("scope"),
+    password: text("password"),
+    createdAt: createdAt(),
+    updatedAt: moment("updated_at").notNull().defaultNow(),
+  },
+  (table) => [index("logins_user_idx").on(table.userId)],
+).enableRLS();
+
+export const verifications = pgTable(
+  "verifications",
+  {
+    id: text("id").primaryKey(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: moment("expires_at").notNull(),
+    createdAt: createdAt(),
+    updatedAt: moment("updated_at").notNull().defaultNow(),
+  },
+  (table) => [index("verifications_identifier_idx").on(table.identifier)],
+).enableRLS();
+
+export const rateLimits = pgTable("rate_limits", {
+  id: text("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  count: integer("count").notNull(),
+  lastRequest: bigint("last_request", { mode: "number" }).notNull(),
+}).enableRLS();
+
+// CRM tables. Every row belongs to one user.
+
+const accountId = () => uuid("account_id").notNull();
+
+/** Links a row to an account of the same user, so records can never cross users. */
+const ownAccount = (name: string, table: { account: AnyPgColumn; userId: AnyPgColumn }) =>
+  foreignKey({
+    name: `${name}_account_fk`,
+    columns: [table.account, table.userId],
+    foreignColumns: [accounts.id, accounts.userId],
+  });
+
+export const accounts = pgTable(
+  "accounts",
+  {
+    id: id(),
+    userId: userId(),
+    name: text("name").notNull(),
+    region: text("region").notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [unique("accounts_id_user_key").on(table.id, table.userId), index("accounts_user_idx").on(table.userId)],
+).enableRLS();
 
 export const contacts = pgTable(
   "contacts",
   {
     id: id(),
+    userId: userId(),
     account: accountId(),
     name: text("name").notNull(),
     email: text("email").notNull(),
     createdAt: createdAt(),
   },
-  (table) => [index("contacts_account_idx").on(table.account)],
+  (table) => [
+    ownAccount("contacts", table),
+    index("contacts_user_idx").on(table.userId),
+    index("contacts_account_idx").on(table.account),
+  ],
 ).enableRLS();
 
 export const activities = pgTable(
   "activities",
   {
     id: id(),
+    userId: userId(),
     account: accountId(),
     type: activityType("type").notNull(),
     note: text("note").notNull(),
     date: timestamp("date", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index("activities_account_idx").on(table.account), index("activities_date_idx").on(table.date)],
+  (table) => [
+    ownAccount("activities", table),
+    index("activities_user_date_idx").on(table.userId, table.date),
+    index("activities_account_idx").on(table.account),
+  ],
 ).enableRLS();
 
 export const conversations = pgTable(
   "conversations",
   {
     id: id(),
+    userId: userId(),
     account: accountId(),
     message: text("message").notNull(),
     topic: text("topic").notNull(),
@@ -63,13 +177,18 @@ export const conversations = pgTable(
     status: conversationStatus("status").notNull(),
     created: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index("conversations_account_idx").on(table.account)],
+  (table) => [
+    ownAccount("conversations", table),
+    index("conversations_user_idx").on(table.userId),
+    index("conversations_account_idx").on(table.account),
+  ],
 ).enableRLS();
 
 export const tasks = pgTable(
   "tasks",
   {
     id: id(),
+    userId: userId(),
     account: accountId(),
     title: text("title").notNull(),
     due: date("due", { mode: "string" }).notNull(),
@@ -80,8 +199,9 @@ export const tasks = pgTable(
     createdAt: createdAt(),
   },
   (table) => [
+    ownAccount("tasks", table),
     index("tasks_account_idx").on(table.account),
     index("tasks_conversation_idx").on(table.conversation),
-    index("tasks_due_idx").on(table.due),
+    index("tasks_user_due_idx").on(table.userId, table.due),
   ],
 ).enableRLS();

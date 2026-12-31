@@ -20,12 +20,15 @@ import {
 
 export type Db = PgDatabase<PgQueryResultHKT, typeof schema>;
 
-const { createdAt: _a, ...accountColumns } = getTableColumns(accounts);
-const { createdAt: _c, ...contactColumns } = getTableColumns(contacts);
-const { createdAt: _t, ...taskColumns } = getTableColumns(tasks);
+// Every function takes the id of the signed-in user and touches only their rows.
 
-// Postgres 18 reports a blocked delete as 23001; earlier versions use 23503.
-const BROKEN_LINK_CODES = ["23001", "23503"];
+const { userId: _a, createdAt: _ac, ...accountColumns } = getTableColumns(accounts);
+const { userId: _c, createdAt: _cc, ...contactColumns } = getTableColumns(contacts);
+const { userId: _t, createdAt: _tc, ...taskColumns } = getTableColumns(tasks);
+const { userId: _v, ...activityColumns } = getTableColumns(activities);
+const { userId: _n, ...conversationColumns } = getTableColumns(conversations);
+
+const FOREIGN_KEY_VIOLATION = "23503";
 
 /** Runs a write, turning a broken link to an account into a message for the caller. */
 async function linked<T>(write: Promise<T>, error: CrmError): Promise<T> {
@@ -34,7 +37,7 @@ async function linked<T>(write: Promise<T>, error: CrmError): Promise<T> {
   } catch (cause) {
     // Drizzle wraps the driver's error, except when a transaction rethrows it.
     const { code, cause: inner } = cause as { code?: string; cause?: { code?: string } };
-    if (BROKEN_LINK_CODES.includes(inner?.code ?? code ?? "")) throw error;
+    if ((inner?.code ?? code) === FOREIGN_KEY_VIOLATION) throw error;
     throw cause;
   }
 }
@@ -43,22 +46,31 @@ const unknownAccount = () => new CrmError("Select a valid account");
 const notFound = () => new CrmError("Record not found", 404);
 
 const LISTS = {
-  accounts: (db: Db) => db.select(accountColumns).from(accounts).orderBy(desc(accounts.createdAt)),
-  contacts: (db: Db) => db.select(contactColumns).from(contacts).orderBy(desc(contacts.createdAt)),
-  activities: (db: Db) => db.select().from(activities).orderBy(desc(activities.date)),
-  tasks: (db: Db) => db.select(taskColumns).from(tasks).orderBy(desc(tasks.createdAt)),
-  conversations: (db: Db) => db.select().from(conversations).orderBy(desc(conversations.created)),
+  accounts: (db: Db, userId: string) =>
+    db.select(accountColumns).from(accounts).where(eq(accounts.userId, userId)).orderBy(desc(accounts.createdAt)),
+  contacts: (db: Db, userId: string) =>
+    db.select(contactColumns).from(contacts).where(eq(contacts.userId, userId)).orderBy(desc(contacts.createdAt)),
+  activities: (db: Db, userId: string) =>
+    db.select(activityColumns).from(activities).where(eq(activities.userId, userId)).orderBy(desc(activities.date)),
+  tasks: (db: Db, userId: string) =>
+    db.select(taskColumns).from(tasks).where(eq(tasks.userId, userId)).orderBy(desc(tasks.createdAt)),
+  conversations: (db: Db, userId: string) =>
+    db
+      .select(conversationColumns)
+      .from(conversations)
+      .where(eq(conversations.userId, userId))
+      .orderBy(desc(conversations.created)),
 };
 
-export const list = (db: Db, collection: keyof typeof LISTS) => LISTS[collection](db);
+export const list = (db: Db, userId: string, collection: keyof typeof LISTS) => LISTS[collection](db, userId);
 
-export async function workspace(db: Db) {
+export async function workspace(db: Db, userId: string) {
   const [accounts, contacts, activities, tasks, conversations] = await Promise.all([
-    LISTS.accounts(db),
-    LISTS.contacts(db),
-    LISTS.activities(db),
-    LISTS.tasks(db),
-    LISTS.conversations(db),
+    LISTS.accounts(db, userId),
+    LISTS.contacts(db, userId),
+    LISTS.activities(db, userId),
+    LISTS.tasks(db, userId),
+    LISTS.conversations(db, userId),
   ]);
   return { accounts, contacts, activities, tasks, conversations };
 }
@@ -66,38 +78,52 @@ export async function workspace(db: Db) {
 // The four record types share their create, update and delete code. The fields
 // come from `validate.ts`, which knows what each table accepts.
 const TABLES = {
-  accounts: { table: accounts as PgTable, id: accounts.id, columns: accountColumns },
-  contacts: { table: contacts as PgTable, id: contacts.id, columns: contactColumns },
-  activities: { table: activities as PgTable, id: activities.id, columns: getTableColumns(activities) },
-  tasks: { table: tasks as PgTable, id: tasks.id, columns: taskColumns },
-  conversations: { table: conversations as PgTable, id: conversations.id, columns: getTableColumns(conversations) },
+  accounts: { table: accounts as PgTable, id: accounts.id, owner: accounts.userId, columns: accountColumns },
+  contacts: { table: contacts as PgTable, id: contacts.id, owner: contacts.userId, columns: contactColumns },
+  activities: { table: activities as PgTable, id: activities.id, owner: activities.userId, columns: activityColumns },
+  tasks: { table: tasks as PgTable, id: tasks.id, owner: tasks.userId, columns: taskColumns },
+  conversations: {
+    table: conversations as PgTable,
+    id: conversations.id,
+    owner: conversations.userId,
+    columns: conversationColumns,
+  },
 };
 
-export async function create(db: Db, tab: Tab, body: Body) {
+export async function create(db: Db, userId: string, tab: Tab, body: Body) {
   const { table, columns } = TABLES[tab];
   const [record] = await linked(
-    db.insert(table).values(newRecord(tab, body)).returning(columns).execute(),
+    db.insert(table).values({ ...newRecord(tab, body), userId }).returning(columns).execute(),
     unknownAccount(),
   );
   return record;
 }
 
-export async function update(db: Db, tab: Tab, id: string, body: Body) {
+export async function update(db: Db, userId: string, tab: Tab, id: string, body: Body) {
   if (!isId(id)) throw notFound();
-  const { table, id: key, columns } = TABLES[tab];
+  const { table, id: key, owner, columns } = TABLES[tab];
   const [record] = await linked(
-    db.update(table).set(recordChanges(tab, body)).where(eq(key, id)).returning(columns).execute(),
+    db
+      .update(table)
+      .set(recordChanges(tab, body))
+      .where(and(eq(key, id), eq(owner, userId)))
+      .returning(columns)
+      .execute(),
     unknownAccount(),
   );
   if (!record) throw notFound();
   return record;
 }
 
-export async function remove(db: Db, collection: keyof typeof TABLES, id: string) {
+export async function remove(db: Db, userId: string, collection: keyof typeof TABLES, id: string) {
   if (!isId(id)) throw notFound();
-  const { table, id: key } = TABLES[collection];
+  const { table, id: key, owner } = TABLES[collection];
   const deleted = await linked(
-    db.delete(table).where(eq(key, id)).returning({ id: key }).execute(),
+    db
+      .delete(table)
+      .where(and(eq(key, id), eq(owner, userId)))
+      .returning({ id: key })
+      .execute(),
     new CrmError("Delete this account's contacts, activities, tasks and conversations first", 409),
   );
   if (!deleted.length) throw notFound();
@@ -106,7 +132,7 @@ export async function remove(db: Db, collection: keyof typeof TABLES, id: string
 const DAYS_TO_REPLY: Record<Priority, number> = { High: 0, Medium: 1, Low: 3 };
 
 /** Analyses a message and logs it as a conversation, a follow-up task and an activity. */
-export async function analyse(db: Db, body: Body) {
+export async function analyse(db: Db, userId: string, body: Body) {
   const account = checkAccount(body.account);
   const message = checkMessage(body.message);
   const today = callerToday(body);
@@ -116,9 +142,10 @@ export async function analyse(db: Db, body: Body) {
   const work = db.transaction(async (tx) => {
     const [conversation] = await tx
       .insert(conversations)
-      .values({ account, message, ...analysis, status: escalation ? "Needs review" : "Draft ready" })
-      .returning();
+      .values({ userId, account, message, ...analysis, status: escalation ? "Needs review" : "Draft ready" })
+      .returning(conversationColumns);
     await tx.insert(tasks).values({
+      userId,
       account,
       title: `${escalation ? "Review" : "Follow up"}: ${topic}`,
       due: addDays(today, DAYS_TO_REPLY[priority]),
@@ -126,6 +153,7 @@ export async function analyse(db: Db, body: Body) {
       conversation: conversation.id,
     });
     await tx.insert(activities).values({
+      userId,
       account,
       type: "Agent",
       note: `Classified ${topic} · ${priority} priority · ${escalation ? "Human review required" : "Draft prepared"}`,
@@ -135,19 +163,19 @@ export async function analyse(db: Db, body: Body) {
   return linked(work, unknownAccount());
 }
 
-export async function review(db: Db, id: string, body: Body) {
+export async function review(db: Db, userId: string, id: string, body: Body) {
   if (!isId(id)) throw notFound();
   const [conversation] = await db
     .update(conversations)
     .set({ draft: checkDraft(body.draft), status: "Reviewed" })
-    .where(eq(conversations.id, id))
-    .returning();
+    .where(and(eq(conversations.id, id), eq(conversations.userId, userId)))
+    .returning(conversationColumns);
   if (!conversation) throw notFound();
   return conversation;
 }
 
 /** Logs one reminder a day for each unfinished task that is due or overdue. */
-export async function remind(db: Db, body: Body) {
+export async function remind(db: Db, userId: string, body: Body) {
   const today = callerToday(body);
   return db.transaction(async (tx) => {
     const due = await tx
@@ -155,6 +183,7 @@ export async function remind(db: Db, body: Body) {
       .set({ reminded: today })
       .where(
         and(
+          eq(tasks.userId, userId),
           ne(tasks.status, "Completed"),
           lte(tasks.due, today),
           or(isNull(tasks.reminded), ne(tasks.reminded, today)),
@@ -164,6 +193,7 @@ export async function remind(db: Db, body: Body) {
     if (due.length) {
       await tx.insert(activities).values(
         due.map((task) => ({
+          userId,
           account: task.account,
           type: "Follow-up" as const,
           note: `Reminder: ${task.title} is ${task.due < today ? "overdue" : "due today"}`,
@@ -174,21 +204,24 @@ export async function remind(db: Db, body: Body) {
   });
 }
 
-/** Replaces everything with the demo records. */
-export async function reset(db: Db) {
+/** Replaces everything the user has with the demo records. */
+export async function reset(db: Db, userId: string) {
   const seed = createSeed();
   const ids = new Map(seed.accounts.map((account) => [account.id, crypto.randomUUID()]));
   const now = Date.now();
   // Demo ids become real ones, and lists (newest first) keep the demo's order.
   const row = <T extends { id: string; account?: string }>({ id, account, ...rest }: T, index: number) => ({
     ...rest,
+    userId,
     id: ids.get(id) ?? crypto.randomUUID(),
     account: ids.get(account ?? "") ?? "",
     createdAt: new Date(now - index * 1000),
   });
 
   await db.transaction(async (tx) => {
-    for (const table of [tasks, conversations, activities, contacts, accounts]) await tx.delete(table);
+    for (const table of [tasks, conversations, activities, contacts, accounts]) {
+      await tx.delete(table).where(eq(table.userId, userId));
+    }
     await tx.insert(accounts).values(seed.accounts.map(row));
     await tx.insert(contacts).values(seed.contacts.map(row));
     await tx.insert(tasks).values(seed.tasks.map(row));

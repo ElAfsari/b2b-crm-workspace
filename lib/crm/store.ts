@@ -30,6 +30,11 @@ async function request<T>(method: string, path: string, body?: object): Promise<
   } catch {
     throw new Error("Could not reach the server");
   }
+  if (response.status === 401) {
+    // The session ended, or the user signed out in another tab.
+    window.location.assign("/login");
+    throw new Error("Sign in to continue");
+  }
   const result = response.status === 204 ? undefined : await response.json().catch(() => null);
   if (!response.ok) throw new Error(result?.error ?? "Something went wrong");
   return result;

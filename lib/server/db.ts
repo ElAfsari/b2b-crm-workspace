@@ -1,7 +1,6 @@
 import { mkdir } from "node:fs/promises";
-import { accounts } from "./schema";
 import * as schema from "./schema";
-import { reset, type Db } from "./crm";
+import type { Db } from "./crm";
 
 // Kept on globalThis so a hot reload in development reuses the connection.
 const shared = globalThis as { crmDb?: Promise<Db> };
@@ -38,6 +37,5 @@ export async function openLocal(folder?: string): Promise<Db> {
   const { migrate } = await import("drizzle-orm/pglite/migrator");
   const db = drizzle(await PGlite.create(folder), { schema });
   await migrate(db, { migrationsFolder: "drizzle" });
-  if (!(await db.$count(accounts))) await reset(db);
   return db;
 }

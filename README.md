@@ -13,15 +13,19 @@ npm install
 npm run dev
 ```
 
-Then open http://localhost:3000. With no configuration, development uses a local Postgres stored in `.data/`; delete that folder to start over.
+Then open http://localhost:3000. With no configuration, development uses a local Postgres stored in `.data/`; delete that folder to start over. Create an account on the first screen; each new user starts with their own demo records.
 
 ## Use Supabase
 
 1. Create a project at supabase.com and copy its **Transaction pooler** connection string (Connect button).
 2. Copy `.env.example` to `.env.local` and set `DATABASE_URL`.
-3. Run `npm run db:migrate`, start the app, and choose **Reset demo data** to add the demo records.
+3. Run `npm run db:migrate` and start the app.
 
-> There is no sign-in yet: anyone who can reach the app can read, change and reset its data. Do not deploy it publicly until sign-in is added.
+## Users
+
+People sign in with an email and password (Better Auth). Every record belongs to one user: the API only reads and writes rows of the signed-in user, and the database refuses links between records of different users.
+
+A production deployment also needs `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL`; see `.env.example`. Anyone can create an account. Emails are not verified and there is no password reset yet, because both need an email service.
 
 ## Other commands
 
@@ -41,7 +45,7 @@ Then open http://localhost:3000. With no configuration, development uses a local
 
 ## API
 
-Requests and responses are JSON. Errors look like `{ "error": "Company name is required" }`.
+Requests and responses are JSON. All endpoints below need a signed-in session and return 401 without one; sign-in itself is under `/api/auth`. Errors look like `{ "error": "Company name is required" }`.
 
 | Endpoint | Methods | Purpose |
 | --- | --- | --- |
@@ -51,7 +55,7 @@ Requests and responses are JSON. Errors look like `{ "error": "Company name is r
 | `/api/conversations` | GET, POST | List; analyze a message (`account`, `message`) |
 | `/api/conversations/:id` | PATCH, DELETE | Save the reviewed `draft`, delete |
 | `/api/reminders` | POST | Log reminders for due tasks |
-| `/api/reset` | POST | Replace all records with the demo data |
+| `/api/reset` | POST | Replace all of the user's records with the demo data |
 
 `/api/conversations` and `/api/reminders` accept an optional `today` (YYYY-MM-DD) so that due dates follow the caller's time zone.
 
