@@ -14,6 +14,24 @@ export function localToday(now = new Date()): string {
   return `${now.getFullYear()}-${month}-${day}`;
 }
 
+/** Adds days to a YYYY-MM-DD date. */
+export function addDays(date: string, days: number): string {
+  const result = new Date(`${date}T00:00:00Z`);
+  result.setUTCDate(result.getUTCDate() + days);
+  return result.toISOString().slice(0, 10);
+}
+
+/** Shows a calendar date or timestamp as, for example, "8 Jan 2027". */
+export function formatDate(value?: string): string {
+  if (!value) return "—";
+  // Noon keeps a bare calendar date on the same day in every time zone.
+  return new Date(value.length === 10 ? `${value}T12:00:00` : value).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+}
+
 export function isOverdue(task: Task, today = localToday()): boolean {
   return task.status !== "Completed" && task.due < today;
 }
@@ -30,15 +48,17 @@ export function accountName(data: CrmData, id: string): string {
 }
 
 export function initials(name: string): string {
-  return name.split(" ").map((word) => word[0] ?? "").slice(0, 2).join("");
+  return name.split(/\s+/).slice(0, 2).map((word) => word[0] ?? "").join("").toUpperCase();
 }
+
+const HIDDEN_FIELDS = ["id", "conversation", "reminded"];
 
 /** Matches the visible text of a record, including its account's name. */
 export function searchRecords<T extends Tab>(data: CrmData, tab: T, query: string): CrmData[T] {
   const q = query.toLowerCase().trim();
   const matches = (record: CrmData[Tab][number]) =>
     Object.entries(record)
-      .filter(([key]) => key !== "id")
+      .filter(([key]) => !HIDDEN_FIELDS.includes(key))
       .map(([key, value]) => (key === "account" ? accountName(data, value) : value))
       .join(" ")
       .toLowerCase()
@@ -61,7 +81,7 @@ export function filterTasks(
 
 type StoredTask = Omit<Task, "status" | "priority"> & Partial<Task> & { done?: boolean };
 
-/** Reads saved data, upgrading V2 tasks that only had a `done` flag. Returns null if unusable. */
+/** Reads saved data, upgrading records from V2 and V3. Returns null if unusable. */
 export function parseStored(raw: string | null): CrmData | null {
   if (!raw) return null;
   try {
@@ -76,6 +96,7 @@ export function parseStored(raw: string | null): CrmData | null {
         status: task.status || (done ? "Completed" : "Open"),
         priority: task.priority || "Medium",
       })),
+      conversations: Array.isArray(stored.conversations) ? stored.conversations : [],
     };
   } catch {
     return null;

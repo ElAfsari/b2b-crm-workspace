@@ -1,6 +1,8 @@
 export const STATUSES = ["Open", "In Progress", "Pending", "Completed"] as const;
 export const PRIORITIES = ["Low", "Medium", "High"] as const;
-export const ACTIVITY_TYPES = ["Call", "Email", "Meeting"] as const;
+/** Types a person can log. The workflows below add "Agent" and "Follow-up". */
+export const MANUAL_ACTIVITY_TYPES = ["Call", "Email", "Meeting"] as const;
+export const ACTIVITY_TYPES = [...MANUAL_ACTIVITY_TYPES, "Agent", "Follow-up"] as const;
 export const TABS = ["accounts", "contacts", "activities", "tasks"] as const;
 
 export type Status = (typeof STATUSES)[number];
@@ -10,7 +12,14 @@ export type Tab = (typeof TABS)[number];
 
 export type Account = { id: string; name: string; region: string };
 export type Contact = { id: string; account: string; name: string; email: string };
-export type Activity = { id: string; account: string; type: ActivityType; note: string };
+export type Activity = {
+  id: string;
+  account: string;
+  type: ActivityType;
+  note: string;
+  /** ISO timestamp. Missing on records saved before V4. */
+  date?: string;
+};
 export type Task = {
   id: string;
   account: string;
@@ -19,6 +28,29 @@ export type Task = {
   due: string;
   status: Status;
   priority: Priority;
+  /** The conversation that created this task, if any. */
+  conversation?: string;
+  /** Calendar date a follow-up reminder was last logged. */
+  reminded?: string;
+};
+
+/** What an engine concludes from a customer message. */
+export type Analysis = {
+  topic: string;
+  priority: Priority;
+  escalation: boolean;
+  draft: string;
+  reason: string;
+  engine: string;
+};
+
+export type Conversation = Analysis & {
+  id: string;
+  account: string;
+  message: string;
+  created: string;
+  status: "Needs review" | "Draft ready" | "Reviewed";
+  task: string;
 };
 
 export type CrmData = {
@@ -26,6 +58,7 @@ export type CrmData = {
   contacts: Contact[];
   activities: Activity[];
   tasks: Task[];
+  conversations: Conversation[];
 };
 
 export type StatusFilter = "" | Status | "Overdue";

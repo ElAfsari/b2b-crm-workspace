@@ -1,0 +1,94 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { ConversationReview } from "./ConversationReview";
+import { AccountSelect, Empty, Field, Hero, Panel } from "./ui";
+import { addConversation } from "@/lib/crm/actions";
+import { classify } from "@/lib/crm/classify";
+import { updateCrm, useCrm } from "@/lib/crm/store";
+
+const SAMPLES = [
+  ["Urgent delivery", "Our delivery has been delayed and we need an urgent update."],
+  ["Product enquiry", "Could you share your latest product catalogue?"],
+  ["Billing issue", "There is an error with our invoice. Please help."],
+];
+
+export function Assistant() {
+  const data = useCrm();
+  const [account, setAccount] = useState("");
+  const [message, setMessage] = useState("");
+  const latest = data.conversations[0];
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    const saved = updateCrm(
+      (current) => addConversation(current, { account, message }, classify),
+      "Conversation analyzed, task created and activity logged",
+    );
+    if (saved) setMessage("");
+  }
+
+  return (
+    <>
+      <Hero
+        title="AI Assistant"
+        text="Turn incoming messages into classified requests, response drafts and CRM tasks."
+      />
+      <div className="cols">
+        <Panel title="Analyze a customer request" sub="Rules-based demo · no AI model connected yet">
+          <div className="panel-body">
+            <form className="form-grid" onSubmit={submit}>
+              <Field label="Customer account">
+                <AccountSelect
+                  accounts={data.accounts}
+                  value={account}
+                  onChange={(e) => setAccount(e.target.value)}
+                />
+              </Field>
+              <Field label="Incoming message">
+                <textarea
+                  required
+                  maxLength={2500}
+                  placeholder="Enter a synthetic customer message…"
+                  value={message}
+                  onChange={(e) => setMessage(e.target.value)}
+                />
+              </Field>
+              <div>
+                <div className="sub">Try an example</div>
+                <div className="sample">
+                  {SAMPLES.map(([label, text]) => (
+                    <button
+                      type="button"
+                      key={label}
+                      onClick={() => {
+                        setMessage(text);
+                        setAccount(account || (data.accounts[0]?.id ?? ""));
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <button type="submit" className="btn">
+                Analyze & create task
+              </button>
+              <div className="note">
+                Logs the conversation, assigns a priority, creates a task with a due date and records an
+                activity. Escalated requests are marked for human review.
+              </div>
+            </form>
+          </div>
+        </Panel>
+        <Panel title="Latest analysis" sub="Review the routing decision before responding.">
+          {latest ? (
+            <ConversationReview data={data} conversation={latest} />
+          ) : (
+            <Empty>Analyze a message to see its topic, priority, draft response and generated task.</Empty>
+          )}
+        </Panel>
+      </div>
+    </>
+  );
+}
