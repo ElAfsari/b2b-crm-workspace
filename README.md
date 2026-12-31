@@ -6,7 +6,7 @@ Built with Next.js, React and TypeScript. Data is stored in Postgres and served 
 
 ## Run it
 
-Requires Node.js 22 or newer.
+Requires Node.js 22.18 or newer.
 
 ```bash
 npm install
@@ -15,11 +15,21 @@ npm run dev
 
 Then open http://localhost:3000. With no configuration, development uses a local Postgres stored in `.data/`; delete that folder to start over. Create an account on the first screen; each new user starts with their own demo records.
 
-## Use Supabase
+## Use a hosted database
 
-1. Create a project at supabase.com and copy its **Transaction pooler** connection string (Connect button).
+1. Create a Postgres database, for example at Neon (copy the pooled connection string) or Supabase (**Connect > Transaction pooler**).
 2. Copy `.env.example` to `.env.local` and set `DATABASE_URL`.
 3. Run `npm run db:migrate` and start the app.
+
+## Deploy to Vercel
+
+1. In Vercel, choose **Add New > Project** and import this repository. Before deploying, add the environment variable `BETTER_AUTH_SECRET` for **Production**, with the output of `openssl rand -base64 32`.
+2. The first deployment stops with `DATABASE_URL is not set`. That is expected.
+3. In the project's **Storage** tab, create a **Neon** Postgres database in Washington, D.C. (`iad1`), where Vercel runs new projects by default. Leave Neon's own Auth off. When connecting it to the project, select only the **Production** environment, so that previews of branches cannot touch live data. This sets `DATABASE_URL`.
+4. Redeploy. Each production deployment applies new migrations before it builds.
+5. Optional: add `ANTHROPIC_API_KEY` for **Production** and redeploy. Read the cost note below first.
+
+Every push to `main` then deploys by itself. Other hosts work too: set the variables in `.env.example`, run `npm run db:migrate`, then `npm run build` and `npm start`.
 
 ## Connect Claude
 
@@ -39,7 +49,7 @@ A deployment needs `ANTHROPIC_API_KEY`. Every answer names its engine, so you ca
 
 People sign in with an email and password (Better Auth). Every record belongs to one user: the API only reads and writes rows of the signed-in user, and the database refuses links between records of different users.
 
-A production deployment also needs `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL`; see `.env.example`. Anyone can create an account. Emails are not verified and there is no password reset yet, because both need an email service.
+A production deployment also needs `BETTER_AUTH_SECRET` and, outside Vercel, `BETTER_AUTH_URL`; see `.env.example`. Anyone can create an account. Emails are not verified and there is no password reset yet, because both need an email service.
 
 ## Other commands
 
@@ -99,5 +109,5 @@ Requests and responses are JSON. All endpoints below need a signed-in session an
 - `app/api/`: the API routes
 - `lib/crm/`: types, demo data and rules shared by browser and server, and the browser's data store
 - `lib/server/`: database schema, validation and queries
-- `drizzle/`: database migrations
+- `drizzle/`: database migrations, applied by `scripts/migrate.mts`
 - `index.html`: the earlier static version (V3.2), still served by GitHub Pages
