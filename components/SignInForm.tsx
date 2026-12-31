@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { Field } from "./ui";
 import { authClient } from "@/lib/auth-client";
+import { DEMO_DAYS } from "@/lib/demo";
 
 const TEXT = {
   login: { title: "Sign in", other: "New here?", link: "Create an account", href: "/signup" },
@@ -15,18 +16,10 @@ export function SignInForm({ mode }: { mode: "login" | "signup" }) {
   const [busy, setBusy] = useState(false);
   const { title, other, link, href } = TEXT[mode];
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const text = (name: string) => String(form.get(name) ?? "");
-    const login = { email: text("email").trim(), password: text("password") };
+  async function run(request: () => Promise<{ error: { message?: string } | null }>) {
     setBusy(true);
     setError(null);
-    const result = await (
-      mode === "login"
-        ? authClient.signIn.email(login)
-        : authClient.signUp.email({ ...login, name: text("name").trim() })
-    ).catch(() => ({ error: { message: "Could not reach the server" } }));
+    const result = await request().catch(() => ({ error: { message: "Could not reach the server" } }));
     if (result.error) {
       setError(result.error.message ?? "Something went wrong. Please try again.");
       setBusy(false);
@@ -34,6 +27,18 @@ export function SignInForm({ mode }: { mode: "login" | "signup" }) {
     }
     // A full page load, so nothing from an earlier user stays in memory.
     window.location.assign("/");
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const text = (name: string) => String(form.get(name) ?? "");
+    const login = { email: text("email").trim(), password: text("password") };
+    void run(() =>
+      mode === "login"
+        ? authClient.signIn.email(login)
+        : authClient.signUp.email({ ...login, name: text("name").trim() }),
+    );
   }
 
   return (
@@ -46,6 +51,17 @@ export function SignInForm({ mode }: { mode: "login" | "signup" }) {
             <small>by Ellie Afsari</small>
           </div>
         </div>
+        <div className="demo">
+          <button type="button" className="btn" disabled={busy} onClick={() => run(() => authClient.signIn.anonymous())}>
+            Try the demo
+          </button>
+          <p className="sub">No account needed. You get your own sample records, deleted after {DEMO_DAYS} days.</p>
+        </div>
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
         <h1>{title}</h1>
         <form className="form-grid" onSubmit={submit}>
           {mode === "signup" && (
@@ -66,11 +82,6 @@ export function SignInForm({ mode }: { mode: "login" | "signup" }) {
               autoComplete={mode === "signup" ? "new-password" : "current-password"}
             />
           </Field>
-          {error && (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
-          )}
           <button type="submit" className="btn" disabled={busy}>
             {title}
           </button>

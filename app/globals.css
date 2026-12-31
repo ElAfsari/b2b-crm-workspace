@@ -946,6 +946,17 @@ a.nav {
   margin: 0;
 }
 
+.demo {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.demo .sub {
+  margin: 0;
+}
+
 .form-error {
   margin: 0;
   color: #b22929;

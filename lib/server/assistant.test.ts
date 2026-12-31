@@ -89,6 +89,16 @@ describe("the rules answer", () => {
     expect(await db.select().from(aiUsage)).toMatchObject([{ count: 0 }]);
   });
 
+  it("in a demo, whether or not Claude is connected", async () => {
+    await db.insert(users).values({ id: "demo", name: "d", email: "d@example.test", isAnonymous: true });
+    await reset(db, "demo");
+    const body = { account: (await list(db, "demo", "accounts"))[0].id, today, message: "Hi", note: "Call", purpose: "x" };
+    for (const tool of [accountSummary, emailDraft, noteTasks, analyse]) {
+      expect(await tool(db, "demo", body)).toMatchObject({ engine: "Rules (demo)" });
+    }
+    expect(ask).not.toHaveBeenCalled();
+  });
+
   it("when Claude fails", async () => {
     ask.mockRejectedValue(new Error("overloaded"));
     const saved = await analyse(db, ME, { account, message: "Urgent: delivery is late" });

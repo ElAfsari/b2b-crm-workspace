@@ -47,6 +47,8 @@ A deployment needs `ANTHROPIC_API_KEY`. Every answer names its engine, so you ca
 
 ## Users
 
+**Try the demo** on the sign-in page opens the app without an account. Each visitor gets their own sample records, which are deleted after 7 days (`DEMO_DAYS` in `lib/demo.ts`). The assistant always uses its rules in a demo, so visitors cost nothing at Anthropic.
+
 People sign in with an email and password (Better Auth). Every record belongs to one user: the API only reads and writes rows of the signed-in user, and the database refuses links between records of different users.
 
 A production deployment also needs `BETTER_AUTH_SECRET` and, outside Vercel, `BETTER_AUTH_URL`; see `.env.example`. Anyone can create an account. Emails are not verified and there is no password reset yet, because both need an email service.

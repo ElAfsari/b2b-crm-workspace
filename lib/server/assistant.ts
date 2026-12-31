@@ -5,7 +5,7 @@ import { emailTemplate, summarize, tasksFromNote } from "../crm/suggest";
 import { PRIORITIES, type AccountSummary, type Analysis, type Answer, type EmailDraft, type Suggestion } from "../crm/types";
 import { askClaude, isNotConnected } from "./claude";
 import type { Db } from "./crm";
-import { accounts, activities, aiUsage, contacts, conversations, deals, tasks } from "./schema";
+import { accounts, activities, aiUsage, contacts, conversations, deals, tasks, users } from "./schema";
 import {
   account as checkAccount,
   callerToday,
@@ -104,7 +104,13 @@ const returnQuestion = (db: Db, userId: string) =>
     .set({ count: sql`${aiUsage.count} - 1` })
     .where(and(eq(aiUsage.userId, userId), eq(aiUsage.day, usageDay())));
 
-/** Claude's answer, or the rules' when Claude is not connected, over the limit or failing. */
+/** Anyone can open demos without limit, so they never use the paid API. */
+async function isDemo(db: Db, userId: string): Promise<boolean> {
+  const [user] = await db.select({ demo: users.isAnonymous }).from(users).where(eq(users.id, userId));
+  return user?.demo ?? true;
+}
+
+/** Claude's answer, or the rules' in a demo and when Claude is not connected, over the limit or failing. */
 async function answer<T extends object>(
   db: Db,
   userId: string,
@@ -112,6 +118,7 @@ async function answer<T extends object>(
   rules: () => T,
 ): Promise<Answer<T>> {
   const fallback = (why: string) => ({ ...rules(), engine: `Rules (${why})` });
+  if (await isDemo(db, userId)) return fallback("demo");
   if (!(await takeQuestion(db, userId))) return fallback("daily AI limit reached");
   const { task, ...rest } = question;
   try {

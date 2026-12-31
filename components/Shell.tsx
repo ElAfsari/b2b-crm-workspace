@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { Icon, type IconName } from "./Icon";
 import { Panel } from "./ui";
 import { authClient } from "@/lib/auth-client";
+import { DEMO_DAYS } from "@/lib/demo";
 import { loadCrm, saveCrm, useCrmState } from "@/lib/crm/store";
 import { notify, useToast } from "@/lib/toast";
 
@@ -34,7 +35,7 @@ const GROUPS: { label: string; items: Item[] }[] = [
   },
 ];
 
-export function Shell({ userName, children }: { userName: string; children: ReactNode }) {
+export function Shell({ userName, demo, children }: { userName: string; demo: boolean; children: ReactNode }) {
   const path = usePathname();
   const router = useRouter();
   const { data, error, saving } = useCrmState();
@@ -121,7 +122,10 @@ export function Shell({ userName, children }: { userName: string; children: Reac
           <div className="loading">Loading workspace…</div>
         )}
         <footer>
-          <span>Independent CRM concept · No real customer data</span>
+          <span>
+            Independent CRM concept · No real customer data
+            {demo && ` · This demo is deleted after ${DEMO_DAYS} days`}
+          </span>
           <button className="btn outline sm" onClick={reset} disabled={saving}>
             Reset demo data
           </button>
