@@ -1,0 +1,301 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #f3f6fc;
+  color: #18243b;
+  font: 14px Arial,sans-serif;
+}
+
+header {
+  background: linear-gradient(110deg,#1264df,#1877f2 60%,#7855db);
+  color: white;
+  padding: 32px max(24px,calc((100vw - 1200px)/2));
+  position: relative;
+}
+
+header small {
+  color: #e4edff;
+}
+
+header h1 {
+  font-size: 34px;
+  letter-spacing: -1px;
+}
+
+main {
+  max-width: 1250px;
+  margin: auto;
+  padding: 26px;
+}
+
+h1 {
+  margin: 0 0 8px;
+}
+
+h2 {
+  font-size: 20px;
+  letter-spacing: -.4px;
+}
+
+button,input,select {
+  font: inherit;
+  padding: 11px 13px;
+  border: 1px solid #dce4f0;
+  border-radius: 9px;
+}
+
+input,select {
+  min-width: 0;
+  background: #f8faff;
+  color: #18243b;
+}
+
+button {
+  background: #1877f2;
+  color: white;
+  cursor: pointer;
+  border: 0;
+  font-weight: 600;
+}
+
+button:hover {
+  filter: brightness(.94);
+}
+
+button.secondary {
+  background: #edf4ff;
+  color: #1765c7;
+}
+
+button:focus-visible,input:focus-visible,select:focus-visible {
+  outline: 3px solid #a6caff;
+  outline-offset: 2px;
+}
+
+.stats,.forms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(230px,1fr));
+  gap: 16px;
+}
+
+.panel,.stat,form {
+  background: white;
+  border: 1px solid #e3e9f4;
+  border-radius: 16px;
+  padding: 20px;
+  margin-bottom: 16px;
+  box-shadow: 0 5px 20px #233e7510;
+}
+
+.stat {
+  border-top: 4px solid var(--accent);
+  position: relative;
+}
+
+.stat b {
+  display: block;
+  font-size: 34px;
+  margin-top: 12px;
+  color: var(--accent);
+}
+
+.stat small {
+  display: block;
+  margin-top: 8px;
+}
+
+.stat:nth-child(1) {
+  --accent: #1877f2;
+}
+
+.stat:nth-child(2) {
+  --accent: #8054d6;
+}
+
+.stat:nth-child(3) {
+  --accent: #d34286;
+}
+
+.stat:nth-child(4) {
+  --accent: #b56a13;
+}
+
+form {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+}
+
+form h3 {
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+td,th {
+  text-align: left;
+  padding: 14px 10px;
+  border-bottom: 1px solid #e9edf5;
+}
+
+th {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: .7px;
+  color: #64748b;
+  background: #f7f9fd;
+}
+
+tr:hover td {
+  background: #f8faff;
+}
+
+nav {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 18px 0;
+}
+
+nav button {
+  padding: 12px 22px;
+}
+
+#search {
+  width: 100%;
+  margin-bottom: 12px;
+}
+
+small {
+  color: #64748b;
+}
+
+.tag {
+  display: inline-block;
+  background: #fee2e2;
+  color: #b91c1c;
+  padding: 6px 10px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.panel {
+  overflow: auto;
+}
+
+.avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #e4edff;
+  color: #1765c7;
+  font-weight: bold;
+  margin-right: 10px;
+}
+
+.eyebrow {
+  font-size: 11px;
+  letter-spacing: 2px;
+  font-weight: bold;
+  text-transform: uppercase;
+  color: #dce9ff;
+  margin-bottom: 12px;
+}
+
+.intro {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.intro p {
+  color: #64748b;
+  margin-top: -8px;
+}
+
+.demo {
+  background: #e8f0ff;
+  color: #165cba;
+  border-radius: 20px;
+  padding: 8px 14px;
+  font-size: 12px;
+  font-weight: bold;
+}
+
+footer {
+  padding: 10px;
+  color: #64748b;
+  font-size: 12px;
+  line-height: 2;
+}
+
+@media(max-width:600px) {
+  main {
+    padding: 14px;
+  }
+  .intro {
+    display: block;
+  }
+  .demo {
+    display: inline-block;
+    margin-bottom: 16px;
+  }
+  td,th {
+    padding: 9px;
+  }
+  header h1 {
+    font-size: 27px;
+  }
+}
+
+.version {
+  font-size: 14px;
+  opacity: .8;
+}
+
+.filters {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+/* Selects that take the colour of their current value. */
+select.toned:has(option[value="Low"]:checked) {
+  background: #fef3c7;
+  color: #92400e;
+  border-color: #f5d77b;
+  font-weight: 600;
+}
+
+select.toned:has(option[value="Medium"]:checked) {
+  background: #dbeafe;
+  color: #1d4ed8;
+  border-color: #93c5fd;
+  font-weight: 600;
+}
+
+select.toned:has(option[value="High"]:checked) {
+  background: #fee2e2;
+  color: #b91c1c;
+  border-color: #fca5a5;
+  font-weight: 600;
+}
+
+select.toned:has(option[value="Completed"]:checked) {
+  background: #dcfce7;
+  color: #166534;
+  border-color: #86efac;
+  font-weight: 600;
+}
