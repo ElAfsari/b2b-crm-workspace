@@ -15,13 +15,14 @@ import {
   uuid,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
-import { ACTIVITY_TYPES, CONVERSATION_STATUSES, PRIORITIES, STATUSES } from "../crm/types";
+import { ACTIVITY_TYPES, CONVERSATION_STATUSES, PRIORITIES, STAGES, STATUSES } from "../crm/types";
 
 // Row Level Security is on with no policies, so Supabase's public Data API
 // cannot read these tables. The app connects as their owner, which bypasses it.
 
 export const taskStatus = pgEnum("task_status", STATUSES);
 export const priority = pgEnum("priority", PRIORITIES);
+export const dealStage = pgEnum("deal_stage", STAGES);
 export const activityType = pgEnum("activity_type", ACTIVITY_TYPES);
 export const conversationStatus = pgEnum("conversation_status", CONVERSATION_STATUSES);
 
@@ -153,6 +154,26 @@ export const contacts = pgTable(
     ownAccount("contacts", table),
     index("contacts_user_idx").on(table.userId),
     index("contacts_account_idx").on(table.account),
+  ],
+).enableRLS();
+
+export const deals = pgTable(
+  "deals",
+  {
+    id: id(),
+    userId: userId(),
+    account: accountId(),
+    title: text("title").notNull(),
+    /** Whole euros. */
+    value: integer("value").notNull(),
+    stage: dealStage("stage").notNull().default("Lead"),
+    close: date("close_date", { mode: "string" }).notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    ownAccount("deals", table),
+    index("deals_user_idx").on(table.userId),
+    index("deals_account_idx").on(table.account),
   ],
 ).enableRLS();
 

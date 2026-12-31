@@ -58,7 +58,7 @@ export function searchRecords<T extends Tab>(data: CrmData, tab: T, query: strin
   const matches = (record: CrmData[Tab][number]) =>
     Object.entries(record)
       .filter(([key]) => !HIDDEN_FIELDS.includes(key))
-      .map(([key, value]) => (key === "account" ? accountName(data, value ?? "") : value))
+      .map(([key, value]) => (key === "account" ? accountName(data, String(value)) : value))
       .join(" ")
       .toLowerCase()
       .includes(q);

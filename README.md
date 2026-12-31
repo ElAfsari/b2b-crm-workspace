@@ -32,7 +32,7 @@ ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.co
 A deployment needs `ANTHROPIC_API_KEY`. Every answer names its engine, so you can see whether Claude or the rules wrote it. If Claude is unavailable, the rules answer.
 
 - **Cost:** Anthropic bills each question. A user can ask 50 a day (`DAILY_LIMIT` in `lib/server/assistant.ts`), after which the rules answer. Anyone can create an account, so also set a spend limit in the Claude Console.
-- **Data:** a question sends the chosen account's name, region, contact names, recent activities, tasks and messages to Anthropic, but not the contacts' email address field. The model, Claude Opus 5.6, requires 30-day data retention.
+- **Data:** a question sends the chosen account's name, region, contact names, recent activities, deals, tasks and messages to Anthropic, but not the contacts' email address field. The model, Claude Opus 5.6, requires 30-day data retention.
 - **Control:** summaries, emails and suggested tasks are only shown. A task is saved when you add it, and nothing is sent to customers.
 
 ## Users
@@ -53,13 +53,24 @@ A production deployment also needs `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL`; s
 
 ## Features
 
-- Accounts, contacts, activities and tasks, with search, filters and overdue flags
+- Accounts, contacts, deals, activities and tasks, with search, filters and overdue flags
+- Deals pipeline: a board to drag deals from lead to won, or a list. Values are in whole euros
+- Analytics dashboard: pipeline by stage, forecast, win rate, deal value by month and activity per week, for all accounts or one
+- CSV export of any list as filtered, and CSV import with a preview
 - AI assistant (Claude, with keyword rules as the fallback):
   - sorts a customer message by topic and priority, drafts a reply and creates a follow-up task
   - summarizes an account and suggests next steps
   - drafts emails
   - finds tasks in meeting notes
 - Conversation review, follow-up reminders and analytics
+
+## CSV files
+
+Each page has **Import CSV** and **Export CSV**. An export can be imported again. In the import window you can download a template with the right headings.
+
+- Accounts are matched by name, so import accounts first.
+- An import saves every row or, if any row has a problem, none, and lists the rows to fix. Rows equal to an existing record are skipped.
+- Commas, semicolons and tabs all work as separators, up to 1000 rows a file. Dates are written YYYY-MM-DD.
 
 ## API
 
@@ -68,8 +79,9 @@ Requests and responses are JSON. All endpoints below need a signed-in session an
 | Endpoint | Methods | Purpose |
 | --- | --- | --- |
 | `/api/workspace` | GET | Everything in one response |
-| `/api/{accounts,contacts,activities,tasks}` | GET, POST | List, add |
-| `/api/{accounts,contacts,activities,tasks}/:id` | PATCH, DELETE | Change the fields sent, delete |
+| `/api/{accounts,contacts,deals,activities,tasks}` | GET, POST | List, add |
+| `/api/import/{accounts,contacts,deals,activities,tasks}` | POST | Add many `rows`, or none if one is wrong |
+| `/api/{accounts,contacts,deals,activities,tasks}/:id` | PATCH, DELETE | Change the fields sent, delete |
 | `/api/conversations` | GET, POST | List; analyze a message (`account`, `message`) |
 | `/api/conversations/:id` | PATCH, DELETE | Save the reviewed `draft`, delete |
 | `/api/assistant/summary` | POST | Summary and next steps for an `account` |

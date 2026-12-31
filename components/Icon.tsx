@@ -21,6 +21,11 @@ const PATHS = {
       <path d="M3 20v-2a6 6 0 0112 0v2m1-15a3 3 0 010 6m2 3a5 5 0 013 5" />
     </>
   ),
+  deals: (
+    <>
+      <path d="M4 5h16M7 10h10M9 15h6M11 20h2" />
+    </>
+  ),
   activities: (
     <>
       <path d="M3 12h4l3-7 4 14 3-7h4" />

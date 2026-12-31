@@ -1,14 +1,19 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { DealBoard, isLate, StageSelect } from "./DealBoard";
+import { download, ImportDialog } from "./ImportDialog";
 import { NOUNS, RecordDialog } from "./RecordDialog";
 import { Empty, Hero, Options, Panel, Pill, Stats, ToneSelect } from "./ui";
-import { accountName, filterTasks, formatDate, initials, isOverdue, searchRecords } from "@/lib/crm/logic";
+import { toCsv } from "@/lib/crm/csv";
+import { formatMoney } from "@/lib/crm/deals";
+import { accountName, filterTasks, formatDate, initials, isOverdue, localToday, searchRecords } from "@/lib/crm/logic";
 import { saveCrm, useCrm } from "@/lib/crm/store";
 import {
   PRIORITIES,
   STATUSES,
   type CrmData,
+  type Deal,
   type PriorityFilter,
   type StatusFilter,
   type Tab,
@@ -20,6 +25,11 @@ const PAGES: Record<Tab, { title: string; text: string; columns: string[] }> = {
     title: "Contacts",
     text: "Keep business relationships organized.",
     columns: ["Contact", "Account", "Email"],
+  },
+  deals: {
+    title: "Deals",
+    text: "Move opportunities through the pipeline, from lead to won.",
+    columns: ["Deal", "Account", "Value", "Stage", "Close date"],
   },
   activities: {
     title: "Activities",
@@ -39,8 +49,18 @@ export function RecordsPage({ tab }: { tab: Tab }) {
   const [status, setStatus] = useState<StatusFilter>("");
   const [priority, setPriority] = useState<PriorityFilter>("");
   const [dialog, setDialog] = useState<{ record?: CrmData[Tab][number] } | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [board, setBoard] = useState(tab === "deals");
   const { title, text, columns } = PAGES[tab];
   const rows = recordRows(data, tab, query, status, priority);
+
+  /** Exports the rows that match the search and filters. */
+  function exportCsv() {
+    const records = rows.map(({ record }) =>
+      "account" in record ? { ...record, account: accountName(data, record.account) } : record,
+    );
+    download(`crm-${tab}-${localToday()}.csv`, toCsv(tab, records));
+  }
 
   function remove(id: string) {
     if (!confirm(`Delete this ${NOUNS[tab]}?`)) return;
@@ -55,7 +75,19 @@ export function RecordsPage({ tab }: { tab: Tab }) {
         action={<button className="btn" onClick={() => setDialog({})}>New {NOUNS[tab]}</button>}
       />
       <Stats data={data} />
-      <Panel title={title}>
+      <Panel
+        title={title}
+        action={
+          <div className="actions">
+            <button className="btn outline sm" onClick={() => setImporting(true)}>
+              Import CSV
+            </button>
+            <button className="btn outline sm" onClick={exportCsv} disabled={!rows.length}>
+              Export CSV
+            </button>
+          </div>
+        }
+      >
         <div className="toolbar">
           <input
             className="search"
@@ -64,6 +96,20 @@ export function RecordsPage({ tab }: { tab: Tab }) {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
+          {tab === "deals" && (
+            <div className="actions" role="group" aria-label="View">
+              {["Board", "List"].map((view) => (
+                <button
+                  key={view}
+                  className={board === (view === "Board") ? "btn sm" : "btn outline sm"}
+                  aria-pressed={board === (view === "Board")}
+                  onClick={() => setBoard(view === "Board")}
+                >
+                  {view}
+                </button>
+              ))}
+            </div>
+          )}
           {tab === "tasks" && (
             <>
               <select
@@ -85,39 +131,44 @@ export function RecordsPage({ tab }: { tab: Tab }) {
             </>
           )}
         </div>
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                {columns.map((column) => (
-                  <th key={column}>{column}</th>
-                ))}
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map(({ record, cells }) => (
-                <tr key={record.id}>
-                  {cells.map((cell, index) => (
-                    <td key={columns[index]}>{cell}</td>
+        {board ? (
+          <DealBoard data={data} deals={rows.map(({ record }) => record as Deal)} onEdit={(record) => setDialog({ record })} />
+        ) : (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  {columns.map((column) => (
+                    <th key={column}>{column}</th>
                   ))}
-                  <td>
-                    <div className="actions">
-                      <button className="btn outline sm" onClick={() => setDialog({ record })}>
-                        Edit
-                      </button>
-                      <button className="btn danger sm" onClick={() => remove(record.id)}>
-                        Delete
-                      </button>
-                    </div>
-                  </td>
+                  <th>Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-          {rows.length === 0 && <Empty>No matching records.</Empty>}
-        </div>
+              </thead>
+              <tbody>
+                {rows.map(({ record, cells }) => (
+                  <tr key={record.id}>
+                    {cells.map((cell, index) => (
+                      <td key={columns[index]}>{cell}</td>
+                    ))}
+                    <td>
+                      <div className="actions">
+                        <button className="btn outline sm" onClick={() => setDialog({ record })}>
+                          Edit
+                        </button>
+                        <button className="btn danger sm" onClick={() => remove(record.id)}>
+                          Delete
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {rows.length === 0 && <Empty>No matching records.</Empty>}
+          </div>
+        )}
       </Panel>
+      {importing && <ImportDialog tab={tab} onClose={() => setImporting(false)} />}
       {dialog && <RecordDialog data={data} tab={tab} record={dialog.record} onClose={() => setDialog(null)} />}
     </>
   );
@@ -143,6 +194,22 @@ function recordRows(
       return searchRecords(data, tab, query).map((contact) => ({
         record: contact,
         cells: [<Name key="name" value={contact.name} />, accountName(data, contact.account), contact.email],
+      }));
+    case "deals":
+      return searchRecords(data, tab, query).map((deal) => ({
+        record: deal,
+        cells: [
+          <b key="title" dir="auto">
+            {deal.title}
+          </b>,
+          accountName(data, deal.account),
+          formatMoney(deal.value),
+          <StageSelect key="stage" deal={deal} />,
+          <div key="close">
+            {formatDate(deal.close)}
+            {isLate(deal) && <div className="overdue">Overdue</div>}
+          </div>,
+        ],
       }));
     case "activities":
       return searchRecords(data, tab, query).map((activity) => ({

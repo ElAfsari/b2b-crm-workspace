@@ -37,7 +37,22 @@ const records: Records = {
     { id: "t4", account: "a4", title: "Prepare onboarding checklist", due: "2027-01-11", status: "Open", priority: "Medium" },
     { id: "t5", account: "a5", title: "Follow up on proposal", due: "2027-01-12", status: "Open", priority: "Medium" },
     { id: "t6", account: "a6", title: "Update contact details", due: "2027-01-13", status: "Completed", priority: "Medium" },
-  ],};
+  ],
+  // createSeed fills in the close dates.
+  deals: [
+    { id: "d1", account: "a1", title: "Spring collection order", value: 24000, stage: "Negotiation", close: "" },
+    { id: "d2", account: "a2", title: "Retail partnership", value: 48000, stage: "Proposal", close: "" },
+    { id: "d3", account: "a3", title: "Showroom supply", value: 15500, stage: "Won", close: "" },
+    { id: "d4", account: "a4", title: "Onboarding package", value: 9000, stage: "Qualified", close: "" },
+    { id: "d5", account: "a5", title: "Sample programme", value: 6500, stage: "Lead", close: "" },
+    { id: "d6", account: "a6", title: "Annual supply contract", value: 36000, stage: "Won", close: "" },
+    { id: "d7", account: "a5", title: "Holiday display", value: 12000, stage: "Lost", close: "" },
+    { id: "d8", account: "a2", title: "Second store launch", value: 30000, stage: "Lead", close: "" },
+  ],
+};
+
+/** Days from today to each deal's close date. */
+const DEAL_DAYS = [12, 35, -8, 48, 70, -40, -20, 85];
 
 /** Synthetic demo records, dated around today so the demo never looks stale. */
 export function createSeed(now = new Date()): CrmData {
@@ -45,6 +60,7 @@ export function createSeed(now = new Date()): CrmData {
   return {
     accounts: records.accounts,
     contacts: records.contacts,
+    deals: records.deals.map((deal, index) => ({ ...deal, close: addDays(today, DEAL_DAYS[index]) })),
     conversations: [],
     activities: records.activities.map((activity, index) => ({
       ...activity,

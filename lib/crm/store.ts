@@ -2,7 +2,8 @@
 
 import { useSyncExternalStore } from "react";
 import { notify } from "@/lib/toast";
-import type { Answer, CrmData } from "./types";
+import type { CsvRow } from "./csv";
+import type { Answer, CrmData, Tab } from "./types";
 
 // The browser's copy of the CRM. Changes go to the API, then the copy is
 // loaded again, so the screen always shows what the database holds.
@@ -68,6 +69,23 @@ export async function saveCrm<T>(
   } catch (error) {
     notify((error as Error).message, true);
     return false;
+  } finally {
+    pending--;
+    set({ saving: pending > 0 });
+  }
+}
+
+/** Imports the rows of a CSV file. Returns what is wrong with them, or null once they are saved. */
+export async function importCrm(tab: Tab, rows: CsvRow[]): Promise<string | null> {
+  pending++;
+  set({ saving: true });
+  try {
+    const { added, skipped } = await request<{ added: number; skipped: number }>("POST", `import/${tab}`, { rows });
+    await loadCrm();
+    notify(`${added} added${skipped ? `, ${skipped} skipped because you already have them` : ""}`);
+    return null;
+  } catch (error) {
+    return (error as Error).message;
   } finally {
     pending--;
     set({ saving: pending > 0 });
