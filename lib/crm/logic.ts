@@ -1,11 +1,4 @@
-import {
-  TABS,
-  type CrmData,
-  type PriorityFilter,
-  type StatusFilter,
-  type Tab,
-  type Task,
-} from "./types";
+import type { CrmData, PriorityFilter, StatusFilter, Tab, Task } from "./types";
 
 /** Today's date in the user's own time zone, as YYYY-MM-DD. */
 export function localToday(now = new Date()): string {
@@ -22,8 +15,7 @@ export function addDays(date: string, days: number): string {
 }
 
 /** Shows a calendar date or timestamp as, for example, "8 Jan 2027". */
-export function formatDate(value?: string): string {
-  if (!value) return "—";
+export function formatDate(value: string): string {
   // Noon keeps a bare calendar date on the same day in every time zone.
   return new Date(value.length === 10 ? `${value}T12:00:00` : value).toLocaleDateString("en-GB", {
     day: "numeric",
@@ -35,6 +27,10 @@ export function formatDate(value?: string): string {
 export function isOverdue(task: Task, today = localToday()): boolean {
   return task.status !== "Completed" && task.due < today;
 }
+
+/** Unfinished tasks that are due today or overdue. */
+export const dueTasks = (data: CrmData, today = localToday()) =>
+  data.tasks.filter((task) => task.status !== "Completed" && task.due <= today);
 
 /** True only for real calendar dates written as YYYY-MM-DD. */
 export function isValidDate(value: string): boolean {
@@ -51,7 +47,7 @@ export function initials(name: string): string {
   return name.split(/\s+/).slice(0, 2).map((word) => word[0] ?? "").join("").toUpperCase();
 }
 
-const HIDDEN_FIELDS = ["id", "conversation", "reminded"];
+const HIDDEN_FIELDS = ["id", "conversation", "reminded", "date"];
 
 /** Matches the visible text of a record, including its account's name. */
 export function searchRecords<T extends Tab>(data: CrmData, tab: T, query: string): CrmData[T] {
@@ -59,7 +55,7 @@ export function searchRecords<T extends Tab>(data: CrmData, tab: T, query: strin
   const matches = (record: CrmData[Tab][number]) =>
     Object.entries(record)
       .filter(([key]) => !HIDDEN_FIELDS.includes(key))
-      .map(([key, value]) => (key === "account" ? accountName(data, value) : value))
+      .map(([key, value]) => (key === "account" ? accountName(data, value ?? "") : value))
       .join(" ")
       .toLowerCase()
       .includes(q);
@@ -77,28 +73,4 @@ export function filterTasks(
       (!status || (status === "Overdue" ? isOverdue(task, today) : task.status === status)) &&
       (!priority || task.priority === priority),
   );
-}
-
-type StoredTask = Omit<Task, "status" | "priority"> & Partial<Task> & { done?: boolean };
-
-/** Reads saved data, upgrading records from V2 and V3. Returns null if unusable. */
-export function parseStored(raw: string | null): CrmData | null {
-  if (!raw) return null;
-  try {
-    const stored = JSON.parse(raw);
-    if (!TABS.every((tab) => Array.isArray(stored?.[tab]))) return null;
-    return {
-      accounts: stored.accounts,
-      contacts: stored.contacts,
-      activities: stored.activities,
-      tasks: stored.tasks.map(({ done, ...task }: StoredTask) => ({
-        ...task,
-        status: task.status || (done ? "Completed" : "Open"),
-        priority: task.priority || "Medium",
-      })),
-      conversations: Array.isArray(stored.conversations) ? stored.conversations : [],
-    };
-  } catch {
-    return null;
-  }
 }

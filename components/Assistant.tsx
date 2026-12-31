@@ -3,9 +3,8 @@
 import { useState, type FormEvent } from "react";
 import { ConversationReview } from "./ConversationReview";
 import { AccountSelect, Empty, Field, Hero, Panel } from "./ui";
-import { addConversation } from "@/lib/crm/actions";
-import { classify } from "@/lib/crm/classify";
-import { updateCrm, useCrm } from "@/lib/crm/store";
+import { localToday } from "@/lib/crm/logic";
+import { saveCrm, useCrm, useCrmState } from "@/lib/crm/store";
 
 const SAMPLES = [
   ["Urgent delivery", "Our delivery has been delayed and we need an urgent update."],
@@ -15,14 +14,17 @@ const SAMPLES = [
 
 export function Assistant() {
   const data = useCrm();
+  const { saving } = useCrmState();
   const [account, setAccount] = useState("");
   const [message, setMessage] = useState("");
   const latest = data.conversations[0];
 
-  function submit(event: FormEvent) {
+  async function submit(event: FormEvent) {
     event.preventDefault();
-    const saved = updateCrm(
-      (current) => addConversation(current, { account, message }, classify),
+    const saved = await saveCrm(
+      "POST",
+      "conversations",
+      { account, message, today: localToday() },
       "Conversation analyzed, task created and activity logged",
     );
     if (saved) setMessage("");
@@ -71,7 +73,7 @@ export function Assistant() {
                   ))}
                 </div>
               </div>
-              <button type="submit" className="btn">
+              <button type="submit" className="btn" disabled={saving}>
                 Analyze & create task
               </button>
               <div className="note">

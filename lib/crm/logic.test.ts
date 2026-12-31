@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, filterTasks, initials, isOverdue, isValidDate, localToday, parseStored, searchRecords } from "./logic";
+import { addDays, dueTasks, filterTasks, initials, isOverdue, isValidDate, localToday, searchRecords } from "./logic";
 import { createSeed } from "./seed";
 import type { Task } from "./types";
 
@@ -31,6 +31,10 @@ describe("dates", () => {
   });
 });
 
+it("lists unfinished tasks due by today", () => {
+  expect(dueTasks(seed, "2027-01-11").map((t) => t.id)).toEqual(["t1", "t2"]);
+});
+
 describe("searching and filtering", () => {
   it("matches a task by its account's name", () => {
     expect(searchRecords(seed, "tasks", " atlas ").map((t) => t.id)).toEqual(["t1"]);
@@ -44,26 +48,6 @@ describe("searching and filtering", () => {
     const tasks: Task[] = [task, { ...task, id: "y", priority: "Low" }, { ...task, id: "z", due: "2027-02-01" }];
     expect(filterTasks(tasks, "Overdue", "High", "2027-01-20").map((t) => t.id)).toEqual(["x"]);
     expect(filterTasks(tasks, "", "", "2027-01-20")).toHaveLength(3);
-  });
-});
-
-describe("parseStored", () => {
-  it("upgrades V2 tasks", () => {
-    const old = { ...seed, tasks: [{ id: "t", account: "a1", title: "T", due: "2027-01-01", done: true }] };
-    expect(parseStored(JSON.stringify(old))?.tasks[0]).toEqual({
-      id: "t", account: "a1", title: "T", due: "2027-01-01", status: "Completed", priority: "Medium",
-    });
-  });
-
-  it("adds conversations to V3 data", () => {
-    const { conversations, ...v3 } = seed;
-    expect(parseStored(JSON.stringify(v3))).toEqual({ ...v3, conversations });
-  });
-
-  it("rejects unusable data", () => {
-    expect(parseStored(null)).toBeNull();
-    expect(parseStored("{bad")).toBeNull();
-    expect(parseStored('{"accounts":[]}')).toBeNull();
   });
 });
 

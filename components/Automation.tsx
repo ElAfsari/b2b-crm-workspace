@@ -1,9 +1,8 @@
 "use client";
 
 import { Hero, Kpis, Panel } from "./ui";
-import { dueTasks, logReminders } from "@/lib/crm/actions";
-import { localToday } from "@/lib/crm/logic";
-import { updateCrm, useCrm } from "@/lib/crm/store";
+import { dueTasks, localToday } from "@/lib/crm/logic";
+import { saveCrm, useCrm, useCrmState } from "@/lib/crm/store";
 
 const STEPS = [
   "Receive message",
@@ -15,9 +14,14 @@ const STEPS = [
 
 export function Automation() {
   const data = useCrm();
+  const { saving } = useCrmState();
   const due = dueTasks(data);
   const logged = due.filter((task) => task.reminded === localToday()).length;
-  const remaining = due.length - logged;
+
+  const run = () =>
+    saveCrm<{ count: number }>("POST", "reminders", { today: localToday() }, ({ count }) =>
+      count ? `${count} reminder(s) logged` : "No new reminders needed today",
+    );
 
   return (
     <>
@@ -34,15 +38,7 @@ export function Automation() {
             <p className="sub reminder-note">
               Finds open tasks that are due today or overdue and logs one reminder activity per task per day.
             </p>
-            <button
-              className="btn"
-              onClick={() =>
-                updateCrm(
-                  (current) => logReminders(current),
-                  remaining ? `${remaining} reminder(s) logged` : "No new reminders needed today",
-                )
-              }
-            >
+            <button className="btn" onClick={run} disabled={saving}>
               Run reminder workflow
             </button>
           </div>

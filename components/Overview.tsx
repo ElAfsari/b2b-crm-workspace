@@ -11,7 +11,7 @@ export function Overview() {
     .filter((task) => task.status !== "Completed")
     .sort((a, b) => a.due.localeCompare(b.due))
     .slice(0, 5);
-  const recent = [...data.activities].sort((a, b) => (b.date ?? "").localeCompare(a.date ?? "")).slice(0, 5);
+  const recent = [...data.activities].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
 
   return (
     <>
@@ -88,8 +88,7 @@ export function Overview() {
                   <b>{accountName(data, activity.account)}</b>
                   <p>{activity.note}</p>
                   <p>
-                    {activity.type}
-                    {activity.date && ` · ${formatDate(activity.date)}`}
+                    {activity.type} · {formatDate(activity.date)}
                   </p>
                 </div>
               </div>

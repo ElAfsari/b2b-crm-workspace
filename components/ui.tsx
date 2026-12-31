@@ -1,4 +1,6 @@
-import type { ComponentProps, ReactNode } from "react";
+"use client";
+
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { Icon, type IconName } from "./Icon";
 import type { CrmData } from "@/lib/crm/types";
 
@@ -62,15 +64,34 @@ export function Field({ label, children }: { label: string; children: ReactNode 
 export function Options({ values }: { values: readonly string[] }) {
   return values.map((value) => (
     <option key={value} value={value}>
-      {value || "All"}
+      {value}
     </option>
   ));
 }
 
-/** A select coloured by its current value. */
-export function ToneSelect({ values, value, ...props }: { values: readonly string[]; value: string } & ComponentProps<"select">) {
+type ToneSelectProps = {
+  label: string;
+  values: readonly string[];
+  value: string;
+  onSave: (value: string) => Promise<unknown>;
+};
+
+/** A select coloured by its value, which shows the new choice while it is being saved. */
+export function ToneSelect({ label, values, value, onSave }: ToneSelectProps) {
+  const [chosen, setChosen] = useState<string | null>(null);
+  const shown = chosen ?? value;
   return (
-    <select className={`choice ${tone(value)}`} value={value} {...props}>
+    <select
+      aria-label={label}
+      className={`choice ${tone(shown)}`}
+      value={shown}
+      disabled={chosen !== null}
+      onChange={async (e) => {
+        setChosen(e.target.value);
+        await onSave(e.target.value);
+        setChosen(null);
+      }}
+    >
       <Options values={values} />
     </select>
   );

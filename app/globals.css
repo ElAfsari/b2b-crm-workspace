@@ -153,7 +153,7 @@ nav {
   padding: 0 32px 32px;
   max-width: 1600px;
   width: 100%;
-  margin: auto;
+  margin: 0 auto;
   min-width: 0;
 }
 
@@ -881,4 +881,12 @@ a.nav {
   padding: 40px;
   text-align: center;
   color: var(--muted);
+}
+
+.sync.offline {
+  color: #b22929;
+}
+
+.sync.offline i {
+  background: #d64545;
 }

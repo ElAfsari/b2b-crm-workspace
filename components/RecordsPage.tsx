@@ -3,16 +3,13 @@
 import { useState, type ReactNode } from "react";
 import { NOUNS, RecordDialog } from "./RecordDialog";
 import { Empty, Hero, Options, Panel, Pill, Stats, ToneSelect } from "./ui";
-import { deleteRecord, patchTask } from "@/lib/crm/actions";
 import { accountName, filterTasks, formatDate, initials, isOverdue, searchRecords } from "@/lib/crm/logic";
-import { updateCrm, useCrm } from "@/lib/crm/store";
+import { saveCrm, useCrm } from "@/lib/crm/store";
 import {
   PRIORITIES,
   STATUSES,
   type CrmData,
-  type Priority,
   type PriorityFilter,
-  type Status,
   type StatusFilter,
   type Tab,
 } from "@/lib/crm/types";
@@ -47,7 +44,7 @@ export function RecordsPage({ tab }: { tab: Tab }) {
 
   function remove(id: string) {
     if (!confirm(`Delete this ${NOUNS[tab]}?`)) return;
-    updateCrm((current) => deleteRecord(current, tab, id), "Record deleted");
+    void saveCrm("DELETE", `${tab}/${id}`, undefined, "Record deleted");
   }
 
   return (
@@ -172,23 +169,17 @@ function recordRows(
           </div>,
           <ToneSelect
             key="status"
-            aria-label="Status"
+            label="Status"
             values={STATUSES}
             value={task.status}
-            onChange={(e) => {
-              const next = e.target.value as Status;
-              updateCrm((current) => patchTask(current, task.id, { status: next }), "Task updated");
-            }}
+            onSave={(status) => saveCrm("PATCH", `tasks/${task.id}`, { status }, "Task updated")}
           />,
           <ToneSelect
             key="priority"
-            aria-label="Priority"
+            label="Priority"
             values={PRIORITIES}
             value={task.priority}
-            onChange={(e) => {
-              const next = e.target.value as Priority;
-              updateCrm((current) => patchTask(current, task.id, { priority: next }), "Task updated");
-            }}
+            onSave={(priority) => saveCrm("PATCH", `tasks/${task.id}`, { priority }, "Task updated")}
           />,
         ],
       }));

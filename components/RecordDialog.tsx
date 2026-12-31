@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, type FormEvent } from "react";
 import { AccountSelect, Field, Options } from "./ui";
-import { saveRecord, type Values } from "@/lib/crm/actions";
 import { addDays, localToday } from "@/lib/crm/logic";
-import { updateCrm } from "@/lib/crm/store";
+import { saveCrm, useCrmState } from "@/lib/crm/store";
 import { MANUAL_ACTIVITY_TYPES, PRIORITIES, STATUSES, type CrmData, type Tab } from "@/lib/crm/types";
+
+type Values = Record<string, string>;
 
 export const NOUNS: Record<Tab, string> = {
   accounts: "account",
@@ -23,16 +24,16 @@ type Props = {
 };
 
 export function RecordDialog({ data, tab, record, onClose }: Props) {
+  const { saving } = useCrmState();
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => dialog.current?.showModal(), []);
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const values = Object.fromEntries(new FormData(event.currentTarget)) as Values;
-    const saved = updateCrm(
-      (current) => saveRecord(current, tab, values, record?.id),
-      record ? "Record updated" : "Record added",
-    );
+    const values = Object.fromEntries(new FormData(event.currentTarget));
+    const saved = record
+      ? await saveCrm("PATCH", `${tab}/${record.id}`, values, "Record updated")
+      : await saveCrm("POST", tab, values, "Record added");
     if (saved) onClose();
   }
 
@@ -49,7 +50,7 @@ export function RecordDialog({ data, tab, record, onClose }: Props) {
       <div className="panel-body">
         <form className="form-grid" onSubmit={submit}>
           <Fields data={data} tab={tab} values={(record ?? {}) as Partial<Values>} />
-          <button type="submit" className="btn">
+          <button type="submit" className="btn" disabled={saving}>
             Save record
           </button>
         </form>

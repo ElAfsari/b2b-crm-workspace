@@ -3,16 +3,15 @@
 import Link from "next/link";
 import { ConversationReview } from "./ConversationReview";
 import { Empty, Hero, Panel, Pill } from "./ui";
-import { deleteRecord } from "@/lib/crm/actions";
 import { accountName, formatDate } from "@/lib/crm/logic";
-import { updateCrm, useCrm } from "@/lib/crm/store";
+import { saveCrm, useCrm } from "@/lib/crm/store";
 
 export function Conversations() {
   const data = useCrm();
 
   function remove(id: string) {
     if (!confirm("Delete this conversation? Its task and activity are kept.")) return;
-    updateCrm((current) => deleteRecord(current, "conversations", id), "Conversation deleted");
+    void saveCrm("DELETE", `conversations/${id}`, undefined, "Conversation deleted");
   }
 
   return (

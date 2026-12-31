@@ -3,16 +3,20 @@
 import Link from "next/link";
 import type { FormEvent } from "react";
 import { Field, Pill } from "./ui";
-import { reviewConversation } from "@/lib/crm/actions";
-import { updateCrm } from "@/lib/crm/store";
+import { saveCrm, useCrmState } from "@/lib/crm/store";
 import type { Conversation, CrmData } from "@/lib/crm/types";
 
 export function ConversationReview({ data, conversation }: { data: CrmData; conversation: Conversation }) {
+  const { saving } = useCrmState();
+  const task = data.tasks.find((t) => t.conversation === conversation.id);
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const draft = String(new FormData(event.currentTarget).get("draft"));
-    updateCrm(
-      (current) => reviewConversation(current, conversation.id, draft),
+    const draft = new FormData(event.currentTarget).get("draft");
+    void saveCrm(
+      "PATCH",
+      `conversations/${conversation.id}`,
+      { draft },
       "Conversation saved (no message sent)",
     );
   }
@@ -38,7 +42,7 @@ export function ConversationReview({ data, conversation }: { data: CrmData; conv
           <b>Engine:</b> {conversation.engine}
         </p>
         <p>
-          <b>Task:</b> {data.tasks.find((task) => task.id === conversation.task)?.title ?? "Deleted"}
+          <b>Task:</b> {task?.title ?? "Deleted"}
         </p>
       </div>
       <form key={conversation.id} className="form-grid" onSubmit={submit}>
@@ -46,7 +50,7 @@ export function ConversationReview({ data, conversation }: { data: CrmData; conv
           <textarea name="draft" required maxLength={1800} defaultValue={conversation.draft} />
         </Field>
         <div className="result-row">
-          <button type="submit" className="btn">
+          <button type="submit" className="btn" disabled={saving}>
             Save & mark reviewed
           </button>
           <Link className="btn outline" href="/tasks">

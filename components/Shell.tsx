@@ -4,8 +4,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { Icon, type IconName } from "./Icon";
-import { createSeed } from "@/lib/crm/seed";
-import { updateCrm, useCrmReady } from "@/lib/crm/store";
+import { Panel } from "./ui";
+import { loadCrm, saveCrm, useCrmState } from "@/lib/crm/store";
 import { useToast } from "@/lib/toast";
 
 type Item = { href: string; label: string; icon: IconName };
@@ -35,15 +35,14 @@ const GROUPS: { label: string; items: Item[] }[] = [
 export function Shell({ children }: { children: ReactNode }) {
   const path = usePathname();
   const router = useRouter();
-  const ready = useCrmReady();
+  const { data, error, saving } = useCrmState();
   const toast = useToast();
   const isActive = ({ href }: Item) => (href === "/" ? path === "/" : path.startsWith(href));
   const active = GROUPS.flatMap((group) => group.items).find(isActive);
 
-  function reset() {
+  async function reset() {
     if (!confirm("Reset all records to the original synthetic demo data?")) return;
-    updateCrm(() => createSeed(), "Demo data reset");
-    router.push("/");
+    if (await saveCrm("POST", "reset", undefined, "Demo data reset")) router.push("/");
   }
 
   return (
@@ -88,15 +87,27 @@ export function Shell({ children }: { children: ReactNode }) {
           <div className="crumb">
             Workspace / <b>{active?.label}</b>
           </div>
-          <div className="sync">
+          <div className={error ? "sync offline" : "sync"}>
             <i />
-            <span>Saved in this browser</span>
+            <span>{error ? "Not connected" : saving ? "Saving…" : data ? "Saved to database" : "Connecting…"}</span>
           </div>
         </div>
-        {ready ? children : <div className="loading">Loading workspace…</div>}
+        {data ? (
+          children
+        ) : error ? (
+          <Panel title="Unable to load the workspace" sub={error}>
+            <div className="panel-body">
+              <button className="btn" onClick={() => loadCrm()}>
+                Try again
+              </button>
+            </div>
+          </Panel>
+        ) : (
+          <div className="loading">Loading workspace…</div>
+        )}
         <footer>
           <span>Independent CRM concept · No real customer data</span>
-          <button className="btn outline sm" onClick={reset}>
+          <button className="btn outline sm" onClick={reset} disabled={saving}>
             Reset demo data
           </button>
         </footer>

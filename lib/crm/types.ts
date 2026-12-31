@@ -3,6 +3,7 @@ export const PRIORITIES = ["Low", "Medium", "High"] as const;
 /** Types a person can log. The workflows below add "Agent" and "Follow-up". */
 export const MANUAL_ACTIVITY_TYPES = ["Call", "Email", "Meeting"] as const;
 export const ACTIVITY_TYPES = [...MANUAL_ACTIVITY_TYPES, "Agent", "Follow-up"] as const;
+export const CONVERSATION_STATUSES = ["Needs review", "Draft ready", "Reviewed"] as const;
 export const TABS = ["accounts", "contacts", "activities", "tasks"] as const;
 
 export type Status = (typeof STATUSES)[number];
@@ -17,8 +18,8 @@ export type Activity = {
   account: string;
   type: ActivityType;
   note: string;
-  /** ISO timestamp. Missing on records saved before V4. */
-  date?: string;
+  /** ISO timestamp. */
+  date: string;
 };
 export type Task = {
   id: string;
@@ -29,9 +30,9 @@ export type Task = {
   status: Status;
   priority: Priority;
   /** The conversation that created this task, if any. */
-  conversation?: string;
+  conversation?: string | null;
   /** Calendar date a follow-up reminder was last logged. */
-  reminded?: string;
+  reminded?: string | null;
 };
 
 /** What an engine concludes from a customer message. */
@@ -49,8 +50,7 @@ export type Conversation = Analysis & {
   account: string;
   message: string;
   created: string;
-  status: "Needs review" | "Draft ready" | "Reviewed";
-  task: string;
+  status: (typeof CONVERSATION_STATUSES)[number];
 };
 
 export type CrmData = {

@@ -1,7 +1,11 @@
 import { addDays, localToday } from "./logic";
-import type { CrmData } from "./types";
+import type { Activity, CrmData } from "./types";
 
-const records: CrmData = {
+type Records = Omit<CrmData, "activities" | "conversations"> & {
+  activities: Omit<Activity, "date">[];
+};
+
+const records: Records = {
   accounts: [
     { id: "a1", name: "Maison Atlas", region: "France" },
     { id: "a2", name: "Northstar Retail", region: "UK" },
@@ -33,14 +37,15 @@ const records: CrmData = {
     { id: "t4", account: "a4", title: "Prepare onboarding checklist", due: "2027-01-11", status: "Open", priority: "Medium" },
     { id: "t5", account: "a5", title: "Follow up on proposal", due: "2027-01-12", status: "Open", priority: "Medium" },
     { id: "t6", account: "a6", title: "Update contact details", due: "2027-01-13", status: "Completed", priority: "Medium" },
-  ],  conversations: [],
-};
+  ],};
 
 /** Synthetic demo records, dated around today so the demo never looks stale. */
 export function createSeed(now = new Date()): CrmData {
   const today = localToday(now);
   return {
-    ...records,
+    accounts: records.accounts,
+    contacts: records.contacts,
+    conversations: [],
     activities: records.activities.map((activity, index) => ({
       ...activity,
       date: new Date(now.getTime() - (index + 1) * 86_400_000).toISOString(),

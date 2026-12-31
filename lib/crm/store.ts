@@ -2,65 +2,86 @@
 
 import { useSyncExternalStore } from "react";
 import { notify } from "@/lib/toast";
-import { CrmError } from "./actions";
-import { parseStored } from "./logic";
-import { createSeed } from "./seed";
 import type { CrmData } from "./types";
 
-// Browser-only persistence. The database and API replace this module; the
-// components only depend on `useCrm`, `useCrmReady` and `updateCrm`.
-const STORAGE_KEY = "crm-poc-v2";
+// The browser's copy of the CRM. Changes go to the API, then the copy is
+// loaded again, so the screen always shows what the database holds.
 
-let current: CrmData | null = null;
+type State = { data: CrmData | null; error: string | null; saving: boolean };
+
+const INITIAL: State = { data: null, error: null, saving: false };
+let state = INITIAL;
+let pending = 0;
+let lastLoad = 0;
 const listeners = new Set<() => void>();
 
-function getSnapshot(): CrmData {
-  if (!current) {
-    let raw: string | null = null;
-    try {
-      raw = localStorage.getItem(STORAGE_KEY);
-    } catch {
-      // Storage can be blocked; the demo still works in memory.
-    }
-    current = parseStored(raw) ?? createSeed();
+function set(change: Partial<State>) {
+  state = { ...state, ...change };
+  listeners.forEach((listener) => listener());
+}
+
+async function request<T>(method: string, path: string, body?: object): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/${path}`, {
+      method,
+      ...(body && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+    });
+  } catch {
+    throw new Error("Could not reach the server");
   }
-  return current;
+  const result = response.status === 204 ? undefined : await response.json().catch(() => null);
+  if (!response.ok) throw new Error(result?.error ?? "Something went wrong");
+  return result;
+}
+
+export async function loadCrm(): Promise<void> {
+  const load = ++lastLoad;
+  try {
+    const data = await request<CrmData>("GET", "workspace");
+    // A slower, older response must not replace a newer one.
+    if (load === lastLoad) set({ data, error: null });
+  } catch (error) {
+    if (load === lastLoad) set({ error: (error as Error).message });
+  }
+}
+
+/** Sends a change to the API and tells the user the outcome. Returns whether it was saved. */
+export async function saveCrm<T>(
+  method: "POST" | "PATCH" | "DELETE",
+  path: string,
+  body: object | undefined,
+  notice: string | ((result: T) => string),
+): Promise<boolean> {
+  pending++;
+  set({ saving: true });
+  try {
+    const result = await request<T>(method, path, body);
+    await loadCrm();
+    notify(typeof notice === "string" ? notice : notice(result));
+    return true;
+  } catch (error) {
+    notify((error as Error).message, true);
+    return false;
+  } finally {
+    pending--;
+    set({ saving: pending > 0 });
+  }
 }
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
+  if (lastLoad === 0) void loadCrm();
   return () => {
     listeners.delete(listener);
   };
 }
 
-/** Applies a change and tells the user the outcome. Returns whether it was saved. */
-export function updateCrm(change: (data: CrmData) => CrmData, notice: string): boolean {
-  try {
-    current = change(getSnapshot());
-  } catch (error) {
-    if (!(error instanceof CrmError)) throw error;
-    notify(error.message, true);
-    return false;
-  }
-  listeners.forEach((listener) => listener());
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(current));
-    notify(notice);
-  } catch {
-    notify("This browser could not store the change; it will be lost on reload", true);
-  }
-  return true;
-}
+export const useCrmState = () => useSyncExternalStore(subscribe, () => state, () => INITIAL);
 
-const useSnapshot = () => useSyncExternalStore<CrmData | null>(subscribe, getSnapshot, () => null);
-
-/** False on the server and while hydrating, when the stored data is not known yet. */
-export const useCrmReady = () => useSnapshot() !== null;
-
-/** The CRM data. Use only below the Shell, which waits until it is ready. */
+/** The CRM data. Use only below the Shell, which waits until it has loaded. */
 export function useCrm(): CrmData {
-  const data = useSnapshot();
-  if (!data) throw new Error("useCrm was used before the CRM data was ready");
+  const { data } = useCrmState();
+  if (!data) throw new Error("useCrm was used before the CRM data had loaded");
   return data;
 }
