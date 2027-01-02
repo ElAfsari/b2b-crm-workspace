@@ -45,7 +45,7 @@ const question = {
 
 it("sends the schema and returns the checked answer", async () => {
   reply = answered('{"due":"2027-01-10","title":"Call"}');
-  expect(await askClaude(question)).toEqual({ answer: { due: "2027-01-10", title: "Call" }, model: "claude-opus-5-6" });
+  expect(await askClaude(question)).toEqual({ answer: { due: "2027-01-10", title: "Call" }, model: "claude-opus-5-6", input: 1, output: 1 });
   expect(request.body).toMatchObject({
     model: "claude-opus-5-6",
     fallbacks: "default",

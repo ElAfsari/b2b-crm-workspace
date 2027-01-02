@@ -26,6 +26,7 @@ export async function respond(
     const user = await getUser(request.headers);
     if (!user) throw new CrmError("Sign in to continue", 401);
     const result = await run(await getDb(), user.id);
+    if (result instanceof Response) return result;
     if (result === undefined) return new Response(null, { status: 204, headers: HEADERS });
     return Response.json(result, { status, headers: HEADERS });
   } catch (error) {

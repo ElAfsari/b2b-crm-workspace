@@ -8,10 +8,10 @@ import { localToday } from "@/lib/crm/logic";
 import { saveCrm, useCrm, useCrmState } from "@/lib/crm/store";
 
 const TOOLS = [
-  { name: "Customer message", Tool: MessageTool },
-  { name: "Account summary", Tool: SummaryTool },
-  { name: "Email draft", Tool: EmailTool },
-  { name: "Meeting notes", Tool: NotesTool },
+  { id: "triage", name: "Customer message", Tool: MessageTool },
+  { id: "summary", name: "Account summary", Tool: SummaryTool },
+  { id: "email", name: "Email draft", Tool: EmailTool },
+  { id: "tasks", name: "Meeting notes", Tool: NotesTool },
 ];
 
 const SAMPLES = [
@@ -20,8 +20,8 @@ const SAMPLES = [
   ["Billing issue", "There is an error with our invoice. Please help."],
 ];
 
-export function Assistant() {
-  const [shown, setShown] = useState(TOOLS[0].name);
+export function Assistant({ skill }: { skill?: string }) {
+  const [shown, setShown] = useState(TOOLS.find(tool => tool.id === skill)?.name ?? TOOLS[0].name);
   const [account, setAccount] = useState("");
 
   return (

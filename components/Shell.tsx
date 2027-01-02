@@ -27,6 +27,7 @@ const GROUPS: { label: string; items: Item[] }[] = [
   {
     label: "AI Operations",
     items: [
+      { href: "/operations", label: "Operations Hub", icon: "analytics" },
       { href: "/assistant", label: "AI Assistant", icon: "assistant" },
       { href: "/conversations", label: "Conversations", icon: "conversations" },
       { href: "/automation", label: "Automation", icon: "automation" },
@@ -62,7 +63,7 @@ export function Shell({ userName, demo, children }: { userName: string; demo: bo
           <div className="mark">C</div>
           <div>
             <strong>CRM Workspace</strong>
-            <small>Product Lab · V4</small>
+            <small>Product Lab · V5</small>
           </div>
         </div>
         <nav>

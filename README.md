@@ -1,8 +1,44 @@
-# B2B-CRM-workspace
+# B2B CRM Workspace · V5
 
 B2B CRM prototype designed to simplify customer relationship management and business workflows. All records are synthetic.
 
 Built with Next.js, React and TypeScript. Data is stored in Postgres and served by a JSON API.
+
+## AI Operations Hub
+
+Open **AI Operations → Operations Hub** at `/operations`. The registry groups four existing workflows under the sales assistant and conversation agent. Open a skill to jump directly to its assistant tool.
+
+### Walkthrough
+
+1. Freeze a starting point for completed tasks and reviewed conversations. The server captures counts and denominators from your records. Each workspace gets one timestamped snapshot. Compare it with live rates as work progresses. These rates describe the current backlog and do not establish causal time savings.
+2. Select **Restricted**, enable review for all conversations and save. Run inbox triage. The server uses local rules before reserving Claude quota and routes the draft to **Needs review**. Review the draft in Conversations. Existing follow-up and activity creation still run. Nothing is sent to customers.
+3. Return to the hub. Check the reviewed count against the baseline and inspect the rules run. **Internal** restores Claude eligibility except for skills marked local. Demo sessions always use rules. Classification is a workspace routing choice, not automated sensitive data detection.
+4. In a connected account using synthetic data, run a permitted skill and refresh the hub. Adoption measures Claude answers divided by all recorded answers this UTC month. Coverage counts skills with at least one Claude answer. Neither metric counts distinct employees.
+
+### Cost and rollout
+
+The default $25 monthly budget displays in-app warnings at 80% and 100% on load or refresh. It is advisory. The existing 50-question daily cap remains independent. Estimated spend uses illustrative rates of $5 per million input tokens and $25 per million output tokens across models. Only successful parsed answers supply token counts. Failed calls, retries, cache pricing and provider-specific adjustments can make invoices differ.
+
+Run `npm ci` and apply `npm run db:migrate` to hosted Postgres before deploying V5. Local development migrates automatically. Migration 0005 only adds user-owned policies, baselines and run metadata. No historical costs are inferred. Run logs exclude prompts and answer text. Resetting sample CRM records retains operations history and settings. Deleting the user cascades to these tables.
+
+### API and MCP
+
+- `GET /api/operations` returns the signed-in user's report. POST the full policy or `{"action":"freeze"}` to the same route. A second freeze returns 409.
+- `POST /api/mcp` exposes one read-only tool over stateless MCP Streamable HTTP. It uses the existing Better Auth session and origin checks. Use a same-origin client with an active session. Standalone OAuth and API keys are not supported. The tool returns aggregates without customer records or policy details other than budget.
+
+Try this in the signed-in app's browser console to inspect the tool result without copying credentials.
+
+```js
+const response = await fetch("/api/mcp", {
+  method: "POST",
+  headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+  body: JSON.stringify({
+    jsonrpc: "2.0", id: 1, method: "tools/call",
+    params: { name: "operations_report", arguments: {} }
+  })
+})
+console.log(JSON.parse((await response.json()).result.content[0].text))
+```
 
 ## Run it
 

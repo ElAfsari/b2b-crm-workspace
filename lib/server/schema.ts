@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  jsonb,
   bigint,
   boolean,
   date,
@@ -240,3 +241,25 @@ export const tasks = pgTable(
     index("tasks_user_due_idx").on(table.userId, table.due),
   ],
 ).enableRLS();
+
+export const aiPolicies = pgTable("ai_policies", {
+  userId: userId().primaryKey(),
+  policy: jsonb("policy").$type<import("../crm/operations").Policy>().notNull(),
+}).enableRLS();
+
+export const aiBaselines = pgTable("ai_baselines", {
+  userId: userId().primaryKey(),
+  createdAt: createdAt(),
+  metrics: jsonb("metrics").$type<import("../crm/operations").Metrics>().notNull(),
+}).enableRLS();
+
+export const aiRuns = pgTable("ai_runs", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: userId(),
+  createdAt: createdAt(),
+  skill: text("skill").$type<import("../crm/operations").Skill>().notNull(),
+  engine: text("engine").notNull(),
+  input: integer("input").notNull(),
+  output: integer("output").notNull(),
+  microUsd: bigint("micro_usd", { mode: "number" }).notNull(),
+}, (t) => [index("ai_runs_user_time").on(t.userId, t.createdAt)]).enableRLS();

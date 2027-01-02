@@ -1,3 +1,5 @@
+import { policyFor, recordRun } from "./operations";
+import type { Skill } from "../crm/operations";
 import { and, desc, eq, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { classify, TOPIC_NAMES } from "../crm/classify";
@@ -114,16 +116,23 @@ async function isDemo(db: Db, userId: string): Promise<boolean> {
 async function answer<T extends object>(
   db: Db,
   userId: string,
-  question: Omit<Parameters<typeof askClaude<T>>[0], "system"> & { task: string },
+  question: Omit<Parameters<typeof askClaude<T>>[0], "system"> & { task: string; skill: Skill },
   rules: () => T,
 ): Promise<Answer<T>> {
-  const fallback = (why: string) => ({ ...rules(), engine: `Rules (${why})` });
+  const { task, skill, ...rest } = question;
+  const policy = await policyFor(db, userId);
+  async function finish(result: T, engine: string, input?: number, output?: number) {
+    await recordRun(db, userId, skill, engine, input, output);
+    return { ...result, engine, ...(skill === "triage" && policy.reviewAll && { escalation: true }) };
+  }
+  const fallback = (why: string) => finish(rules(), `Rules (${why})`);
+  if (policy.classification === "Restricted" || policy.local.includes(skill)) return fallback("local policy");
   if (await isDemo(db, userId)) return fallback("demo");
   if (!(await takeQuestion(db, userId))) return fallback("daily AI limit reached");
-  const { task, ...rest } = question;
+
   try {
-    const { answer, model } = await askClaude<T>({ ...rest, system: `${RULES}\n\n${task}` });
-    return { ...answer, engine: `Claude (${model})` };
+    const { answer, model, input, output } = await askClaude<T>({ ...rest, system: `${RULES}\n\n${task}` });
+    return finish(answer, `Claude (${model})`, input, output);
   } catch (error) {
     if (isNotConnected(error)) {
       await returnQuestion(db, userId);
@@ -150,6 +159,7 @@ export async function analyseMessage(
     db,
     userId,
     {
+      skill: "triage",
       task: `Sort the customer's "newMessage" and draft a reply.
 - priority: High when the customer is blocked, or needs an answer today; Low for routine questions.
 - escalation: true when a person must decide or verify something first, such as money, refunds, complaints, legal matters or access.
@@ -176,6 +186,7 @@ export async function accountSummary(db: Db, userId: string, body: Body): Promis
     db,
     userId,
     {
+      skill: "summary",
       task: `Summarize where this account stands and suggest what to do next.
 - summary: two to four sentences: the relationship now, what is open or overdue, any deals in progress and any risk.
 - nextSteps: up to three, the most useful first. Leave out anything an unfinished task already covers. An empty list is fine.`,
@@ -198,6 +209,7 @@ export async function emailDraft(db: Db, userId: string, body: Body): Promise<An
     db,
     userId,
     {
+      skill: "email",
       task: `Draft an email to the customer that achieves the salesperson's "purpose".
 - The purpose is the salesperson's own request, so follow it, including any wish for language or tone. Otherwise write in the language of the purpose.
 - Address "recipient" by name if given. Never mention internal matters such as task lists, priorities, deal stages or values, or this CRM.
@@ -218,6 +230,7 @@ export async function noteTasks(db: Db, userId: string, body: Body): Promise<Ans
     db,
     userId,
     {
+      skill: "tasks",
       task: `Find the follow-up tasks in the salesperson's meeting "note".
 - Include only work for the salesperson's side that the note states or clearly implies, one task per action. Leave out anything an unfinished task already covers. An empty list is fine.
 - Write titles in the language of the note.

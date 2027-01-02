@@ -1,3 +1,7 @@
+import { defaults, ids } from "../crm/operations";
+import { change, report } from "./operations";
+import { serveMcp } from "./mcp";
+import { aiRuns, aiPolicies, aiBaselines } from "./schema";
 import Anthropic from "@anthropic-ai/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { accountSummary, DAILY_LIMIT, emailDraft, noteTasks } from "./assistant";
@@ -23,6 +27,9 @@ beforeEach(async () => {
   }
   await reset(db, ME);
   await db.delete(aiUsage);
+  await db.delete(aiRuns);
+  await db.delete(aiPolicies);
+  await db.delete(aiBaselines);
   account = (await list(db, ME, "accounts"))[0].id;
   ask.mockReset();
   vi.spyOn(console, "error").mockImplementation(() => {});
@@ -118,4 +125,54 @@ describe("the rules answer", () => {
 it("rejects bad input", async () => {
   await expect(emailDraft(db, ME, { account })).rejects.toThrow("Purpose is required");
   await expect(noteTasks(db, ME, { account, note: "x".repeat(5001) })).rejects.toThrow("at most 5000");
+});
+
+describe("Operations Hub", () => {
+  it("meters Claude, alerts at both thresholds and isolates settings and counts", async () => {
+    ask.mockResolvedValue({ answer: { summary: "OK", nextSteps: [] }, model: "test", input: 1000, output: 3000 });
+    await change(db, ME, { ...defaults, budget: 0.1 });
+    await accountSummary(db, ME, { account, today });
+    expect(await report(db, ME)).toMatchObject({ spend: 0.08, alert: "80% warning", claude: 1 });
+    expect(await change(db, ME, { ...defaults, budget: 0.08 })).toMatchObject({ alert: "Budget reached" });
+    expect(await report(db, "other")).toMatchObject({ policy: defaults, runs: 0 });
+    await expect(change(db, ME, { ...defaults, budget: -1 })).rejects.toThrow();
+  });
+
+  it("routes local skills and restricted workspaces through rules before taking quota", async () => {
+    await change(db, ME, { ...defaults, local: ["summary"] });
+    await accountSummary(db, ME, { account, today });
+    await change(db, ME, { ...defaults, classification: "Restricted", reviewAll: true });
+    const result = await analyse(db, ME, { account, today, message: "Thanks for your help!" });
+    expect(result.status).toBe("Needs review");
+    expect(ask).not.toHaveBeenCalled();
+    expect(await db.select().from(aiUsage)).toHaveLength(0);
+    const data = await report(db, ME);
+    expect(data.agents.map(a => a.skill)).toEqual(ids);
+    expect(data.agents.filter(a => a.runs).map(a => a.skill)).toEqual(["summary", "triage"]);
+    expect(data.claude).toBe(0);
+  });
+
+  it("freezes an immutable snapshot across subsequent CRM activity", async () => {
+    const frozen = await change(db, ME, { action: "freeze" });
+    await analyse(db, ME, { account, today, message: "Please call me tomorrow" });
+    const current = await report(db, ME);
+    expect(current.metrics.tasks).toBe(frozen.metrics.tasks + 1);
+    expect(current.baseline?.metrics).toEqual(frozen.metrics);
+    await expect(change(db, ME, { action: "freeze" })).rejects.toMatchObject({ status: 409 });
+  });
+
+  it("serves only aggregate reporting over MCP", async () => {
+    async function rpc(method: string, params: object) {
+      const response = await serveMcp(new Request("http://localhost/api/mcp", {
+        method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      }), db, ME);
+      return (await response.json()).result;
+    }
+    expect((await rpc("tools/list", {})).tools.map((t: {name: string}) => t.name)).toEqual(["operations_report"]);
+    const data = JSON.parse((await rpc("tools/call", { name: "operations_report" })).content[0].text);
+    expect(data.metrics).toEqual((await report(db, ME)).metrics);
+    expect(data).not.toHaveProperty("policy");
+    expect(JSON.stringify(data)).not.toContain(account);
+  });
 });
