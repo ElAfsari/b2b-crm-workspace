@@ -8,3 +8,7 @@
 .ops .warning { color: #ab4213; font-weight: 700; }
 .ops input[type=checkbox] { width: auto; accent-color: var(--blue); }
 .ops .panel-head { flex-wrap: wrap; }
+.ops .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.ops .key { margin-bottom: 18px; display: grid; gap: 8px; padding: 14px; border: 1px solid #86efac; background: #f0fdf4; border-radius: 10px; }
+.ops .key code { overflow-wrap: anywhere; user-select: all; }
+.ops .pill.pending { background: #fef3c7; color: #92400e; border-color: #fde68a; }

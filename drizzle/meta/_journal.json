@@ -43,6 +43,13 @@
       "when": 1798892452098,
       "tag": "0005_operations",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798893287056,
+      "tag": "0006_agents",
+      "breakpoints": true
     }
   ]
 }

@@ -129,11 +129,11 @@ it("rejects bad input", async () => {
 
 describe("Operations Hub", () => {
   it("meters Claude, alerts at both thresholds and isolates settings and counts", async () => {
-    ask.mockResolvedValue({ answer: { summary: "OK", nextSteps: [] }, model: "test", input: 1000, output: 3000 });
-    await change(db, ME, { ...defaults, budget: 0.1 });
+    ask.mockResolvedValue({ answer: { summary: "OK", nextSteps: [] }, model: "claude-opus-5-6", input: 1000, output: 3000 });
+    await change(db, ME, { ...defaults, budget: 0.08 });
     await accountSummary(db, ME, { account, today });
-    expect(await report(db, ME)).toMatchObject({ spend: 0.08, alert: "80% warning", claude: 1 });
-    expect(await change(db, ME, { ...defaults, budget: 0.08 })).toMatchObject({ alert: "Budget reached" });
+    expect(await report(db, ME)).toMatchObject({ spend: 0.064, alert: "80% warning", claude: 1 });
+    expect(await change(db, ME, { ...defaults, budget: 0.06 })).toMatchObject({ alert: "Budget reached" });
     expect(await report(db, "other")).toMatchObject({ policy: defaults, runs: 0 });
     await expect(change(db, ME, { ...defaults, budget: -1 })).rejects.toThrow();
   });
@@ -147,7 +147,7 @@ describe("Operations Hub", () => {
     expect(ask).not.toHaveBeenCalled();
     expect(await db.select().from(aiUsage)).toHaveLength(0);
     const data = await report(db, ME);
-    expect(data.agents.map(a => a.skill)).toEqual(ids);
+    expect(data.agents.map(a => a.skill)).toEqual([...ids, "followups"]);
     expect(data.agents.filter(a => a.runs).map(a => a.skill)).toEqual(["summary", "triage"]);
     expect(data.claude).toBe(0);
   });

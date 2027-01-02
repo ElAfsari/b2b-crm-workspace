@@ -1,0 +1,12 @@
+[project]
+name = "crm-agent"
+version = "0.1.0"
+description = "Finds sales deals that need attention and proposes follow-up tasks over MCP"
+requires-python = ">=3.11"
+dependencies = ["anthropic>=2.25,<3", "mcp>=2.4,<3"]
+
+[dependency-groups]
+dev = ["pytest>=9"]
+
+[tool.uv]
+package = false

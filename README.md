@@ -6,7 +6,7 @@ Built with Next.js, React and TypeScript. Data is stored in Postgres and served 
 
 ## AI Operations Hub
 
-Open **AI Operations → Operations Hub** at `/operations`. The registry groups four existing workflows under the sales assistant and conversation agent. Open a skill to jump directly to its assistant tool.
+Open **AI Operations → Operations Hub** at `/operations`. The registry groups four existing workflows under the sales assistant and conversation agent. It also lists the Python agent in [`agent/`](agent/README.md). Open a skill to jump directly to its assistant tool.
 
 ### Walkthrough
 
@@ -15,16 +15,37 @@ Open **AI Operations → Operations Hub** at `/operations`. The registry groups 
 3. Return to the hub. Check the reviewed count against the baseline and inspect the rules run. **Internal** restores Claude eligibility except for skills marked local. Demo sessions always use rules. Classification is a workspace routing choice, not automated sensitive data detection.
 4. In a connected account using synthetic data, run a permitted skill and refresh the hub. Adoption measures Claude answers divided by all recorded answers this UTC month. Coverage counts skills with at least one Claude answer. Neither metric counts distinct employees.
 
+Demo visitors start with sample runs and two sample proposals. The hub labels them as sample data.
+
+### Agents and human approval
+
+Each outside agent gets its own key under **Agent access**, with one of three levels:
+
+- **Human only**: the agent reads and a person does the work.
+- **Human in the loop**: the agent proposes tasks. A person approves or rejects each one under **Agent approvals**.
+- **Autonomous**: the agent adds tasks itself. Each one is logged in the same list.
+
+The server enforces the level, so a prompt injected into a customer message cannot widen it. A **Restricted** workspace gives agents no customer records. Revoking a key stops its agent at once. The agent in [`agent/`](agent/README.md) uses all of this.
+
 ### Cost and rollout
 
-The default $25 monthly budget displays in-app warnings at 80% and 100% on load or refresh. It is advisory. The existing 50-question daily cap remains independent. Estimated spend uses illustrative rates of $5 per million input tokens and $25 per million output tokens across models. Only successful parsed answers supply token counts. Failed calls, retries, cache pricing and provider-specific adjustments can make invoices differ.
+The default $25 monthly budget displays in-app warnings at 80% and 100% on load or refresh. It is advisory. The existing 50-question daily cap remains independent. Estimated spend uses the December 2026 list price of the model that answered, kept in `lib/crm/operations.ts`. A model missing there counts at the highest known price, so spend is not understated. Runs recorded before this change keep the cost they were given. Only successful parsed answers supply token counts. Failed calls, retries, cache pricing and provider-specific adjustments can make invoices differ.
 
-Run `npm ci` and apply `npm run db:migrate` to hosted Postgres before deploying V5. Local development migrates automatically. Migration 0005 only adds user-owned policies, baselines and run metadata. No historical costs are inferred. Run logs exclude prompts and answer text. Resetting sample CRM records retains operations history and settings. Deleting the user cascades to these tables.
+Run `npm ci` and apply `npm run db:migrate` to hosted Postgres before deploying V5. Local development migrates automatically. Migration 0005 only adds user-owned policies, baselines and run metadata. Migration 0006 adds agent keys, of which only a hash is stored, and proposals. No historical costs are inferred. Run logs exclude prompts and answer text. Resetting sample CRM records retains operations history and settings. Deleting the user cascades to these tables.
 
 ### API and MCP
 
 - `GET /api/operations` returns the signed-in user's report. POST the full policy or `{"action":"freeze"}` to the same route. A second freeze returns 409.
-- `POST /api/mcp` exposes one read-only tool over stateless MCP Streamable HTTP. It uses the existing Better Auth session and origin checks. Use a same-origin client with an active session. Standalone OAuth and API keys are not supported. The tool returns aggregates without customer records or policy details other than budget.
+- `{"action":"createKey","name":"…","level":"Human in the loop"}`, `{"action":"revokeKey","id":"…"}` and `{"action":"decide","id":"…","approve":true}` on the same route manage agent keys and proposals. They need a signed-in person: an agent's key does not open this route.
+- `POST /api/mcp` speaks stateless MCP Streamable HTTP. A browser session gets `operations_report` only. An agent sends `Authorization: Bearer <key>` and also gets the tools below. Keys work on this route alone.
+
+| Tool | What it does | Access level |
+| --- | --- | --- |
+| `operations_report` | Aggregate usage, cost, productivity and baseline | Any |
+| `list_open_deals` | Open deals with days overdue and days since contact | Any |
+| `account_history` | One account's activities, tasks, deals and messages | Any |
+| `record_run` | Reports the model and tokens of an agent run | Any |
+| `propose_task` | Proposes a follow-up task, or adds it | Human in the loop, Autonomous |
 
 Try this in the signed-in app's browser console to inspect the tool result without copying credentials.
 
@@ -36,7 +57,7 @@ const response = await fetch("/api/mcp", {
     jsonrpc: "2.0", id: 1, method: "tools/call",
     params: { name: "operations_report", arguments: {} }
   })
-})
+});
 console.log(JSON.parse((await response.json()).result.content[0].text))
 ```
 

@@ -1,4 +1,4 @@
-import { policyFor, recordRun } from "./operations";
+import { isDemo, policyFor, recordRun } from "./operations";
 import type { Skill } from "../crm/operations";
 import { and, desc, eq, lt, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -7,7 +7,7 @@ import { emailTemplate, summarize, tasksFromNote } from "../crm/suggest";
 import { PRIORITIES, type AccountSummary, type Analysis, type Answer, type EmailDraft, type Suggestion } from "../crm/types";
 import { askClaude, isNotConnected } from "./claude";
 import type { Db } from "./crm";
-import { accounts, activities, aiUsage, contacts, conversations, deals, tasks, users } from "./schema";
+import { accounts, activities, aiUsage, contacts, conversations, deals, tasks } from "./schema";
 import {
   account as checkAccount,
   callerToday,
@@ -35,7 +35,7 @@ const suggestion = z.object({
 });
 
 /** The account's own records, or an error if the user has no such account. */
-async function loadAccount(db: Db, userId: string, id: string) {
+export async function loadAccount(db: Db, userId: string, id: string) {
   const [account] = await db
     .select({ id: accounts.id, name: accounts.name, region: accounts.region })
     .from(accounts)
@@ -65,7 +65,7 @@ async function loadAccount(db: Db, userId: string, id: string) {
 type Records = Awaited<ReturnType<typeof loadAccount>>;
 
 /** What Claude gets to see. Ids and the contacts' email addresses stay here. */
-function toPrompt(records: Records, today: string, input: object = {}) {
+export function toPrompt(records: Records, today: string, input: object = {}) {
   const weekday = new Date(`${today}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" });
   return JSON.stringify({
     today: `${weekday} ${today}`,
@@ -106,12 +106,6 @@ const returnQuestion = (db: Db, userId: string) =>
     .set({ count: sql`${aiUsage.count} - 1` })
     .where(and(eq(aiUsage.userId, userId), eq(aiUsage.day, usageDay())));
 
-/** Anyone can open demos without limit, so they never use the paid API. */
-async function isDemo(db: Db, userId: string): Promise<boolean> {
-  const [user] = await db.select({ demo: users.isAnonymous }).from(users).where(eq(users.id, userId));
-  return user?.demo ?? true;
-}
-
 /** Claude's answer, or the rules' in a demo and when Claude is not connected, over the limit or failing. */
 async function answer<T extends object>(
   db: Db,
@@ -121,18 +115,19 @@ async function answer<T extends object>(
 ): Promise<Answer<T>> {
   const { task, skill, ...rest } = question;
   const policy = await policyFor(db, userId);
-  async function finish(result: T, engine: string, input?: number, output?: number) {
-    await recordRun(db, userId, skill, engine, input, output);
+  async function finish(result: T, engine: string, model = "", input = 0, output = 0) {
+    await recordRun(db, userId, skill, engine, model, input, output);
     return { ...result, engine, ...(skill === "triage" && policy.reviewAll && { escalation: true }) };
   }
   const fallback = (why: string) => finish(rules(), `Rules (${why})`);
-  if (policy.classification === "Restricted" || policy.local.includes(skill)) return fallback("local policy");
+  if (policy.classification === "Restricted" || (policy.local as Skill[]).includes(skill)) return fallback("local policy");
+  // Anyone can open demos without limit, so they never use the paid API.
   if (await isDemo(db, userId)) return fallback("demo");
   if (!(await takeQuestion(db, userId))) return fallback("daily AI limit reached");
 
   try {
     const { answer, model, input, output } = await askClaude<T>({ ...rest, system: `${RULES}\n\n${task}` });
-    return finish(answer, `Claude (${model})`, input, output);
+    return finish(answer, `Claude (${model})`, model, input, output);
   } catch (error) {
     if (isNotConnected(error)) {
       await returnQuestion(db, userId);

@@ -2,6 +2,7 @@ import { TABS, type Tab } from "../crm/types";
 import type { Db } from "./crm";
 import { getUser } from "./auth";
 import { getDb } from "./db";
+import { findAgent, type Agent } from "./agents";
 import { CrmError, type Body } from "./validate";
 
 const HEADERS = { "Cache-Control": "no-store" };
@@ -15,17 +16,33 @@ function checkOrigin(request: Request) {
   }
 }
 
+type Caller = { id: string; agent?: Agent };
+
+const signedIn = async (request: Request): Promise<Caller | null> => {
+  const user = await getUser(request.headers);
+  return user && { id: user.id };
+};
+
+/** The agent whose key the request carries or, without a key, the signed-in user. */
+export async function agentOrUser(request: Request): Promise<Caller | null> {
+  const key = request.headers.get("authorization")?.match(/^Bearer (.+)$/i)?.[1];
+  if (!key) return signedIn(request);
+  const agent = await findAgent(await getDb(), key);
+  return agent && { id: agent.userId, agent };
+}
+
 /** Runs a handler for the signed-in user and turns its result or error into JSON. */
 export async function respond(
   request: Request,
-  run: (db: Db, userId: string) => Promise<unknown>,
+  run: (db: Db, userId: string, agent?: Agent) => Promise<unknown>,
   status = 200,
+  identify = signedIn,
 ): Promise<Response> {
   try {
     checkOrigin(request);
-    const user = await getUser(request.headers);
-    if (!user) throw new CrmError("Sign in to continue", 401);
-    const result = await run(await getDb(), user.id);
+    const caller = await identify(request);
+    if (!caller) throw new CrmError("Sign in to continue", 401);
+    const result = await run(await getDb(), caller.id, caller.agent);
     if (result instanceof Response) return result;
     if (result === undefined) return new Response(null, { status: 204, headers: HEADERS });
     return Response.json(result, { status, headers: HEADERS });
