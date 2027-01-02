@@ -5,6 +5,7 @@ import { and, eq, lt } from "drizzle-orm";
 import { DEMO_DAYS } from "../demo";
 import { reset, type Db } from "./crm";
 import { getDb } from "./db";
+import { addSamples } from "./operations";
 import { logins, rateLimits, sessions, users, verifications } from "./schema";
 
 /** Where the app runs: BETTER_AUTH_URL, or on Vercel the addresses it reports. */
@@ -53,6 +54,7 @@ async function createAuth() {
           after: async (user) => {
             await reset(db, user.id);
             if (!user.isAnonymous) return;
+            await addSamples(db, user.id);
             await removeOldDemos(db).catch((error) => console.error("Could not remove old demo users:", error));
           },
         },

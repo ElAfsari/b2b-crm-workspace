@@ -1,4 +1,5 @@
 import { isValidDate } from "../crm/logic";
+import { levelNames, type Level } from "../crm/operations";
 import { ACTIVITY_TYPES, PRIORITIES, STAGES, STATUSES, type Tab } from "../crm/types";
 
 /** A problem the caller can fix. Its message is returned to them. */
@@ -97,6 +98,10 @@ export function recordChanges(tab: Tab, body: Body): Values {
   if (!changes.length) throw new CrmError("Nothing to change");
   return Object.fromEntries(changes.map(([key, check]) => [key, check(body[key])]));
 }
+
+export const keyName = text("Agent name", 60);
+export const keyLevel = oneOf("Access level", levelNames) as Check<Level>;
+export const reason = text("Reason", 500);
 
 /** When an imported activity took place: a calendar date or a full timestamp. */
 export function pastMoment(value: unknown): Date {

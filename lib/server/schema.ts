@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  jsonb,
   bigint,
   boolean,
   date,
@@ -15,6 +16,7 @@ import {
   uuid,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
+import { PROPOSAL_STATUSES, type Level } from "../crm/operations";
 import { ACTIVITY_TYPES, CONVERSATION_STATUSES, PRIORITIES, STAGES, STATUSES } from "../crm/types";
 
 // Row Level Security is on with no policies, so Supabase's public Data API
@@ -240,3 +242,55 @@ export const tasks = pgTable(
     index("tasks_user_due_idx").on(table.userId, table.due),
   ],
 ).enableRLS();
+
+export const aiPolicies = pgTable("ai_policies", {
+  userId: userId().primaryKey(),
+  policy: jsonb("policy").$type<import("../crm/operations").Policy>().notNull(),
+}).enableRLS();
+
+export const aiBaselines = pgTable("ai_baselines", {
+  userId: userId().primaryKey(),
+  createdAt: createdAt(),
+  metrics: jsonb("metrics").$type<import("../crm/operations").Metrics>().notNull(),
+}).enableRLS();
+
+export const aiRuns = pgTable("ai_runs", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: userId(),
+  createdAt: createdAt(),
+  skill: text("skill").$type<import("../crm/operations").Skill>().notNull(),
+  engine: text("engine").notNull(),
+  input: integer("input").notNull(),
+  output: integer("output").notNull(),
+  microUsd: bigint("micro_usd", { mode: "number" }).notNull(),
+}, (t) => [index("ai_runs_user_time").on(t.userId, t.createdAt)]).enableRLS();
+
+/** Keys that outside agents use for /api/mcp. Only a hash is kept. */
+export const aiKeys = pgTable("ai_keys", {
+  id: id(),
+  userId: userId(),
+  name: text("name").notNull(),
+  level: text("level").$type<Level>().notNull(),
+  hash: text("hash").notNull().unique(),
+  createdAt: createdAt(),
+  lastUsedAt: moment("last_used_at"),
+}, (t) => [index("ai_keys_user_idx").on(t.userId)]).enableRLS();
+
+/** Tasks that agents proposed or added, and what a person decided. */
+export const aiProposals = pgTable("ai_proposals", {
+  id: id(),
+  userId: userId(),
+  account: accountId(),
+  agent: text("agent").notNull(),
+  title: text("title").notNull(),
+  due: date("due", { mode: "string" }).notNull(),
+  priority: priority("priority").notNull(),
+  reason: text("reason").notNull(),
+  status: text("status").$type<(typeof PROPOSAL_STATUSES)[number]>().notNull().default("Pending"),
+  createdAt: createdAt(),
+  decidedAt: moment("decided_at"),
+}, (t) => [
+  // Unlike CRM records, proposals do not keep an account from being deleted.
+  ownAccount("ai_proposals", t).onDelete("cascade"),
+  index("ai_proposals_user_time").on(t.userId, t.createdAt),
+]).enableRLS();

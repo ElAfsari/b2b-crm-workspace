@@ -1,3 +1,5 @@
+import { isDemo, policyFor, recordRun } from "./operations";
+import type { Skill } from "../crm/operations";
 import { and, desc, eq, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { classify, TOPIC_NAMES } from "../crm/classify";
@@ -5,7 +7,7 @@ import { emailTemplate, summarize, tasksFromNote } from "../crm/suggest";
 import { PRIORITIES, type AccountSummary, type Analysis, type Answer, type EmailDraft, type Suggestion } from "../crm/types";
 import { askClaude, isNotConnected } from "./claude";
 import type { Db } from "./crm";
-import { accounts, activities, aiUsage, contacts, conversations, deals, tasks, users } from "./schema";
+import { accounts, activities, aiUsage, contacts, conversations, deals, tasks } from "./schema";
 import {
   account as checkAccount,
   callerToday,
@@ -33,7 +35,7 @@ const suggestion = z.object({
 });
 
 /** The account's own records, or an error if the user has no such account. */
-async function loadAccount(db: Db, userId: string, id: string) {
+export async function loadAccount(db: Db, userId: string, id: string) {
   const [account] = await db
     .select({ id: accounts.id, name: accounts.name, region: accounts.region })
     .from(accounts)
@@ -63,7 +65,7 @@ async function loadAccount(db: Db, userId: string, id: string) {
 type Records = Awaited<ReturnType<typeof loadAccount>>;
 
 /** What Claude gets to see. Ids and the contacts' email addresses stay here. */
-function toPrompt(records: Records, today: string, input: object = {}) {
+export function toPrompt(records: Records, today: string, input: object = {}) {
   const weekday = new Date(`${today}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" });
   return JSON.stringify({
     today: `${weekday} ${today}`,
@@ -104,26 +106,28 @@ const returnQuestion = (db: Db, userId: string) =>
     .set({ count: sql`${aiUsage.count} - 1` })
     .where(and(eq(aiUsage.userId, userId), eq(aiUsage.day, usageDay())));
 
-/** Anyone can open demos without limit, so they never use the paid API. */
-async function isDemo(db: Db, userId: string): Promise<boolean> {
-  const [user] = await db.select({ demo: users.isAnonymous }).from(users).where(eq(users.id, userId));
-  return user?.demo ?? true;
-}
-
 /** Claude's answer, or the rules' in a demo and when Claude is not connected, over the limit or failing. */
 async function answer<T extends object>(
   db: Db,
   userId: string,
-  question: Omit<Parameters<typeof askClaude<T>>[0], "system"> & { task: string },
+  question: Omit<Parameters<typeof askClaude<T>>[0], "system"> & { task: string; skill: Skill },
   rules: () => T,
 ): Promise<Answer<T>> {
-  const fallback = (why: string) => ({ ...rules(), engine: `Rules (${why})` });
+  const { task, skill, ...rest } = question;
+  const policy = await policyFor(db, userId);
+  async function finish(result: T, engine: string, model = "", input = 0, output = 0) {
+    await recordRun(db, userId, skill, engine, model, input, output);
+    return { ...result, engine, ...(skill === "triage" && policy.reviewAll && { escalation: true }) };
+  }
+  const fallback = (why: string) => finish(rules(), `Rules (${why})`);
+  if (policy.classification === "Restricted" || (policy.local as Skill[]).includes(skill)) return fallback("local policy");
+  // Anyone can open demos without limit, so they never use the paid API.
   if (await isDemo(db, userId)) return fallback("demo");
   if (!(await takeQuestion(db, userId))) return fallback("daily AI limit reached");
-  const { task, ...rest } = question;
+
   try {
-    const { answer, model } = await askClaude<T>({ ...rest, system: `${RULES}\n\n${task}` });
-    return { ...answer, engine: `Claude (${model})` };
+    const { answer, model, input, output } = await askClaude<T>({ ...rest, system: `${RULES}\n\n${task}` });
+    return finish(answer, `Claude (${model})`, model, input, output);
   } catch (error) {
     if (isNotConnected(error)) {
       await returnQuestion(db, userId);
@@ -150,6 +154,7 @@ export async function analyseMessage(
     db,
     userId,
     {
+      skill: "triage",
       task: `Sort the customer's "newMessage" and draft a reply.
 - priority: High when the customer is blocked, or needs an answer today; Low for routine questions.
 - escalation: true when a person must decide or verify something first, such as money, refunds, complaints, legal matters or access.
@@ -176,6 +181,7 @@ export async function accountSummary(db: Db, userId: string, body: Body): Promis
     db,
     userId,
     {
+      skill: "summary",
       task: `Summarize where this account stands and suggest what to do next.
 - summary: two to four sentences: the relationship now, what is open or overdue, any deals in progress and any risk.
 - nextSteps: up to three, the most useful first. Leave out anything an unfinished task already covers. An empty list is fine.`,
@@ -198,6 +204,7 @@ export async function emailDraft(db: Db, userId: string, body: Body): Promise<An
     db,
     userId,
     {
+      skill: "email",
       task: `Draft an email to the customer that achieves the salesperson's "purpose".
 - The purpose is the salesperson's own request, so follow it, including any wish for language or tone. Otherwise write in the language of the purpose.
 - Address "recipient" by name if given. Never mention internal matters such as task lists, priorities, deal stages or values, or this CRM.
@@ -218,6 +225,7 @@ export async function noteTasks(db: Db, userId: string, body: Body): Promise<Ans
     db,
     userId,
     {
+      skill: "tasks",
       task: `Find the follow-up tasks in the salesperson's meeting "note".
 - Include only work for the salesperson's side that the note states or clearly implies, one task per action. Leave out anything an unfinished task already covers. An empty list is fine.
 - Write titles in the language of the note.
